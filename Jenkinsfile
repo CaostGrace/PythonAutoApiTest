@@ -253,6 +253,17 @@ pipeline {
 
                         def planNameArg = planName ? "--plan-name ${planName}" : ''
 
+                        // 处理 env_overrides：转为环境变量注入
+                        // env_overrides 字段为 YAML map，通过 writeJSON 序列化后作为 --env-overrides 参数传递
+                        def envOverridesJson = null
+                        def envOverridesArg = ''
+                        if (plan.env_overrides) {
+                            envOverridesJson = writeJSON(returnText: true, json: plan.env_overrides)
+                            // 转义 JSON 中的引号，避免 shell 解析出错
+                            envOverridesJson = envOverridesJson.replaceAll('"', '\\\\"')
+                            envOverridesArg = "--env-overrides \"${envOverridesJson}\""
+                        }
+
                         def cmd = """
                             echo "────────────────────────────────────────────"
                             echo "  执行测试计划: ${plan.name}"
@@ -260,6 +271,7 @@ pipeline {
                             echo "  命名计划: ${planName ?: '(单计划模式)'}"
                             echo "  账号文件: ${accounts}"
                             echo "  轮次: ${rounds}  并发: ${concurrency}  阈值: ${threshold}%"
+                            echo "  环境覆盖: ${envOverridesJson ?: '(无)'}"
                             echo "────────────────────────────────────────────"
                             ${VENV_DIR}/bin/python runner.py \\
                                 --plan ${planFile} \\
@@ -269,7 +281,8 @@ pipeline {
                                 --concurrency ${concurrency} \\
                                 --success-threshold ${threshold} \\
                                 --log-level ${params.LOG_LEVEL} \\
-                                --report-dir ${reportDir}
+                                --report-dir ${reportDir} \\
+                                ${envOverridesArg}
                             EXIT_CODE=\$?
                             if [ \$EXIT_CODE -ne 0 ]; then
                                 echo "!! 计划 ${plan.name} 执行失败 (exit=\$EXIT_CODE)"

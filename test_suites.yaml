@@ -17,6 +17,8 @@ test_suites:
     success_threshold: 95
     enabled: true
     tags: ["smoke", "quick", "core"]
+    env_overrides:                    # 环境覆盖（可选）
+      base_url: "https://dev-api.example.com"
 
   # --------------------------------------------------------------------------
   # 全量回归：多轮次高并发
