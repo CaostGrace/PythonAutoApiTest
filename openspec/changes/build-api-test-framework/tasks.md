@@ -140,3 +140,12 @@
 - [ ] 15.11 集成到 `user_runner.py`：字段级加密/解密 hook 点
 - [ ] 15.12 集成到 `config_loader.py`：解析 `encrypt_methods` 顶级字段，步骤级覆盖校验
 - [ ] 15.13 更新 `requirements.txt`：添加 `cryptography` 依赖
+
+## 16. base_url 多域名支持
+
+- [ ] 16.1 扩展 `variable_resolver.py`：支持 `{{dict_key.sub_key}}` 模式（非 `step_` 前缀时从 `user_variables[dict_key][sub_key]` 取值）
+- [ ] 16.2 更新 `config_loader.py`：解析 `globals.base_urls` dict 结构
+- [ ] 16.3 实现接口级 `base_url` 字段（覆盖 globals.base_url）
+- [ ] 16.4 实现步骤级 `base_url` 字段（覆盖接口级 base_url）
+- [ ] 16.5 实现 `{{base_url}}` 解析优先级：步骤 > 接口 > globals.base_url > globals.base_urls.default
+- [ ] 16.6 更新 `apply_env_overrides`：`env_overrides.base_urls` 整体替换（非深度合并）

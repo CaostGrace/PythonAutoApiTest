@@ -34,3 +34,14 @@
 #### Scenario: headers 深度合并
 - **WHEN** 接口定义 `headers: {Content-Type: "json", X-Version: "1"}`，步骤定义 `headers: {Content-Type: "form"}`
 - **THEN** 最终请求 headers 为 `{Content-Type: "form", X-Version: "1"}`
+
+### Requirement: base_url 多域名支持
+系统 SHALL 支持 `globals.base_urls`（命名 URL 映射）和接口/步骤级 `base_url` 字段。解析优先级：步骤 > 接口 > globals.base_url > globals.base_urls.default。URL 模板中通过 `{{base_urls.xxx}}` 引用命名域名。
+
+#### Scenario: 多域名接口
+- **WHEN** globals 中 `base_urls: {payment: "https://payment.api.com"}`，接口 URL 为 `{{base_urls.payment}}/payments`
+- **THEN** 系统将 URL 解析为 `https://payment.api.com/payments`
+
+#### Scenario: 接口级 base_url 覆盖
+- **WHEN** globals.base_url 为 `https://default.api.com`，接口 `base_url: "https://auth.api.com"`，接口 URL 为 `{{base_url}}/login`
+- **THEN** 实际请求 URL 为 `https://auth.api.com/login`

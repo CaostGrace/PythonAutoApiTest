@@ -71,6 +71,8 @@ session 在登录成功到批次结束期间全程保持，仅在 `recycle_all_a
 
 内置函数 `$now`/`$random`/`$sequence` 每次替换生成新值。
 
+新增 `{{dict_key.sub_key}}` 模式：当变量引用为 `xxx.yyy` 格式且 `xxx` 不为 `step_` 前缀时，检查 `user_variables[xxx]` 是否为 dict，若是则返回 `user_variables[xxx][yyy]`。主要用于 `{{base_urls.payment}}` 多域名场景。
+
 ### 5. 报告架构
 
 JSON → HTML 单向数据流。`reporter.py` 编排数据收集后先写 `report.json`，`html_reporter.py` 用 Jinja2 渲染。HTML 是完整独立文件（内嵌 CSS/JS/数据），无需外部服务器。敏感字段通过 `sensitive_fields` 通配符匹配脱敏。

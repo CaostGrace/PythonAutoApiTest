@@ -18,6 +18,13 @@
 - **WHEN** 步骤 B 的 `params` 包含 `token: "{{step_A.token}}"`，步骤 A 已提取 `token: "abc123"`
 - **THEN** 步骤 B 执行时 `token` 为 `"abc123"`
 
+### Requirement: `{{dict_key.sub_key}}` dict 子键引用
+系统 SHALL 支持 `{{xxx.yyy}}` 格式（非 `step_` 前缀），从 `user_variables` 的 dict 类型变量中取值。先查找 `xxx` 键，若其值为 dict 则返回 `xxx[yyy]`。
+
+#### Scenario: 多域名引用
+- **WHEN** globals 中有 `base_urls: {payment: "https://payment.api.com"}`，URL 模板为 `{{base_urls.payment}}/api/pay`
+- **THEN** 系统将 URL 解析为 `https://payment.api.com/api/pay`
+
 ### Requirement: `|random` 修饰符
 系统 SHALL 支持 `{{step_id.var_name|random}}` 语法，若变量为列表则随机选一项返回，否则返回原值。作用于空列表时停止该用户执行。
 
