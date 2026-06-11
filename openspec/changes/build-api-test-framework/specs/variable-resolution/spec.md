@@ -1,11 +1,19 @@
 ## ADDED Requirements
 
 ### Requirement: 响应变量提取
-系统 SHALL 支持 5 种提取方式：`jsonpath`（JSONPath 表达式）、`regex`（正则表达式，可选 `group` 默认 1）、`header`（Header 名称）、`status_code`（HTTP 状态码）、`cookie`（Cookie 名称）。每条提取规则包含 `name`、`type`、`expression` 字段。
+系统 SHALL 支持 6 种提取方式：`jsonpath`（JSONPath 表达式）、`regex`（正则表达式，可选 `group` 默认 1）、`header`（Header 名称）、`status_code`（HTTP 状态码）、`cookie`（Cookie 名称）、`html`（CSS 选择器，可选 `attribute`/`multiple`）。每条提取规则包含 `name`、`type`、`expression` 字段。
 
 #### Scenario: 从 JSON 响应提取 token
 - **WHEN** 接口设置 `extract: [{name: token, type: jsonpath, expression: "$.data.token"}]`，响应为 `{"data":{"token":"abc123"}}`
 - **THEN** 变量 `token` 存储为 `"abc123"`，注入到用户变量池
+
+#### Scenario: 从 HTML 提取 CSRF token
+- **WHEN** 接口设置 `extract: [{name: csrf, type: html, selector: "input[name=_csrf]", attribute: "value"}]`，HTML 含 `<input name=_csrf value="abc123">`
+- **THEN** 变量 `csrf` 存储为 `"abc123"`
+
+#### Scenario: HTML 多元素提取
+- **WHEN** 设置 `type: html, selector: "li.item", attribute: "text", multiple: true`，HTML 含 3 个 `<li class="item">A</li>`
+- **THEN** 变量存储为 `["A", "B", "C"]` 列表，可配合 `|random` 随机取值
 
 #### Scenario: 提取 Cookie 用于后续步骤
 - **WHEN** 步骤 A 设置 `extract: [{name: sid, type: cookie, expression: "JSESSIONID"}]`，响应头含 `Set-Cookie: JSESSIONID=xyz`

@@ -149,3 +149,11 @@
 - [ ] 16.4 实现步骤级 `base_url` 字段（覆盖接口级 base_url）
 - [ ] 16.5 实现 `{{base_url}}` 解析优先级：步骤 > 接口 > globals.base_url > globals.base_urls.default
 - [ ] 16.6 更新 `apply_env_overrides`：`env_overrides.base_urls` 整体替换（非深度合并）
+
+## 17. HTML 标签提取
+
+- [ ] 17.1 更新 `requirements.txt`：添加 `beautifulsoup4`、注释 `lxml`（可选加速）
+- [ ] 17.2 扩展 `extractor.py`：新增 `_extract_html()` 函数（BeautifulSoup + CSS 选择器）
+- [ ] 17.3 支持 `attribute` 参数（提取 HTML 属性如 `value`/`href`/`content`，默认 `text`）
+- [ ] 17.4 支持 `multiple: true` 多元素提取（返回列表，可配合 `|random`）
+- [ ] 17.5 支持 `globals.html_parser` 配置（默认 `html.parser`，可切换 `lxml`）

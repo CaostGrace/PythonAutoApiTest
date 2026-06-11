@@ -4,3 +4,5 @@ jinja2>=3.1
 jsonpath-ng>=1.6.0
 tenacity>=8.2.0
 cryptography>=41.0
+beautifulsoup4>=4.12
+# lxml>=5.0  # 可选：启用 HTML 解析加速（globals.html_parser: "lxml"）
