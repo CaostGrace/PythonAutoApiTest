@@ -116,6 +116,26 @@ globals:
 
 优先顺序：`--env` CLI > `env_overrides` > `globals` 文件值。
 
+### 11. 加密/解密
+
+新增 `encryptor.py` 模块，在 `http_client.py` 和 `user_runner.py` 的 hook 点注入加解密逻辑。
+
+**加密方法注册**: YAML 顶级字段 `encrypt_methods`，method name → {type, key, encoding, ...}。
+
+**请求加密 hook 点**:
+- 字段级：`user_runner._execute_single_step()` — body 深度合并后，按 `encrypt_fields` 规则逐个加密字段（支持 `a.b.c` 嵌套路径）
+- 整体加密：`http_client.request()` — `_serialize_body()` 之后、发送请求之前，按 `encrypt_body.method` 加密全部内容
+
+**响应解密 hook 点**:
+- 整体解密：`http_client.request()` — `_read_response_body()` 之后、构建 `HTTPResponse` 之前
+- 字段解密：`user_runner._execute_single_step()` — 接收 `HTTPResponse` 后，按 `decrypt_response.fields` 解密指定字段并注入变量池
+
+**编码格式**: 加密结果支持 `base64`（JSON 友好，+33%）和 `hex`（调试友好，+100%），用户可配置。
+
+**失败行为**: 加密/解密失败 → stop，停止该用户并报错（不允许明文兜底）。
+
+**依赖**: `cryptography` 库（内置 RSA/AES），`hashlib` 标准库（内置 Hash），`type: custom` 支持外挂 Python 模块。
+
 ## Risks / Trade-offs
 
 | Risk | Mitigation |

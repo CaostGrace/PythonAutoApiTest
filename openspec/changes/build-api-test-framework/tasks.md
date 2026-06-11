@@ -124,3 +124,19 @@
 - [x] 14.5 编写 `test_suites.yaml`（完整套件注册示例）
 - [x] 14.6 编写 `schemas/order_response.json`（JSON Schema 示例）
 - [x] 14.7 编写 `README.md`（项目说明文档）
+
+## 15. 加密/解密引擎
+
+- [ ] 15.1 编写 `encryptor.py`：加密方法注册表（`EncryptMethod` dataclass + `EncryptorRegistry`）
+- [ ] 15.2 实现内置 RSA 加密（`cryptography` 库，支持 PKCS1v15/OAEP padding，公钥文件加载）
+- [ ] 15.3 实现内置 AES 加密（`cryptography` 库，支持 ECB/CBC 模式，key 支持 `${ENV}` 环境变量注入）
+- [ ] 15.4 实现内置 Hash 摘要（`hashlib` 标准库，支持 md5/sha256/sha512，base64/hex 编码）
+- [ ] 15.5 实现 `encrypt_fields()`：字段级请求加密（支持 `a.b.c` 嵌套路径，依次执行多条规则）
+- [ ] 15.6 实现 `encrypt_body()`：请求整体加密
+- [ ] 15.7 实现 `decrypt_body()`：整体响应解密（在 `HTTPResponse` 构建前执行）
+- [ ] 15.8 实现 `decrypt_fields()`：字段级响应解密（解密后注入变量池 `extract_to`）
+- [ ] 15.9 实现 `type: custom` 自定义加密模块动态导入（`importlib.import_module`）
+- [ ] 15.10 集成到 `http_client.py`：请求整体加密 + 响应整体解密 hook 点
+- [ ] 15.11 集成到 `user_runner.py`：字段级加密/解密 hook 点
+- [ ] 15.12 集成到 `config_loader.py`：解析 `encrypt_methods` 顶级字段，步骤级覆盖校验
+- [ ] 15.13 更新 `requirements.txt`：添加 `cryptography` 依赖

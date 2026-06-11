@@ -29,6 +29,7 @@
 - `auto-reauth`: 401 响应触发自动重登（原账号密码），专用重试 1 次不占 `retry` 额度，`login_retry` 独立于步骤 `retry`，登录失败直接丢弃账号
 - `report-generation`: HTML 卡片式报告（仪表盘/结论/甘特图/用户详情/接口统计/失败汇总/依赖链/账号统计/环境信息），JSON 结构化报告（完整 Schema），敏感字段脱敏
 - `ci-integration`: Jenkinsfile 6-stage Pipeline，`test_suites.yaml` 计划注册表 + `env_overrides` 环境切换，多选计划 + 串行/并行执行模式
+- `encryption`: `encrypt_methods` 注册表（RSA/AES/Hash 内置 + custom 自定义），字段级/整体请求加密，整体/字段级响应解密，`cryptography` 依赖
 
 ### Modified Capabilities
 
