@@ -1,0 +1,74 @@
+# API Test Plan Example
+globals:
+  base_url: "https://api.example.com"
+  timeout: 30
+  user_timeout: 300
+  default_content_type: "application/json"
+  max_response_size: 10485760
+  verify_ssl: true
+  user_agent: "auto-test-framework/1.0"
+  cookie_auto_inject: false
+  verbose_request_log: false
+  sensitive_fields:
+    - "password"
+    - "token"
+    - "*token*"
+
+custom_assertions:
+  - name: business_code_ok
+    description: "业务返回码为 0"
+    type: jsonpath
+    expression: "$.code"
+    operator: equals
+    expected: 0
+
+interfaces:
+  - name: login
+    method: POST
+    url: "{{base_url}}/login"
+    headers:
+      Content-Type: "application/json"
+    body:
+      username: "{{username}}"
+      password: "{{password}}"
+    extract:
+      - name: token
+        type: jsonpath
+        expression: "$.data.token"
+      - name: userId
+        type: jsonpath
+        expression: "$.data.userId"
+    asserts:
+      - type: status_code
+        expected: 200
+      - ref: business_code_ok
+    is_login: true
+    login_retry: 2
+
+  - name: get_order_list
+    method: GET
+    url: "{{base_url}}/orders"
+    timeout: 60
+    headers:
+      Authorization: "Bearer {{token}}"
+    extract:
+      - name: orderIds
+        type: jsonpath
+        expression: "$.data.orders[*].id"
+    asserts:
+      - type: status_code
+        expected: 200
+      - ref: business_code_ok
+
+test_plans:
+  smoke_test:
+    - id: step_login
+      interface: login
+      repeat: 1
+      failure_handling: stop
+      retry: 1
+    - id: step_get_orders
+      interface: get_order_list
+      repeat: 1
+      params:
+        token: "{{step_login.token}}"

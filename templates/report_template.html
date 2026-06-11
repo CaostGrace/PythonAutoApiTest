@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>API Test Report — {{ report.meta.plan_name }}</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+    <style>
+        :root {
+            --green: #27ae60; --red: #e74c3c; --orange: #f39c12; --blue: #3498db;
+            --bg: #f5f6fa; --card-bg: #fff; --text: #2c3e50; --border: #eee;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); }
+        .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+        h1 { font-size: 1.8em; margin-bottom: 5px; }
+        h2 { font-size: 1.3em; margin: 30px 0 15px; border-bottom: 2px solid var(--border); padding-bottom: 8px; }
+        .card { background: var(--card-bg); border-radius: 8px; padding: 20px; margin-bottom: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+        .pass { color: var(--green); font-weight: bold; }
+        .fail { color: var(--red); font-weight: bold; }
+        .meta-line { color: #777; font-size: 0.9em; margin: 3px 0; }
+        .dashboard { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; }
+        .dashboard .card { text-align: center; }
+        .dashboard .value { font-size: 2em; font-weight: bold; }
+        .dashboard .label { font-size: 0.85em; color: #888; margin-top: 5px; }
+        .dashboard.green .card { border-top: 3px solid var(--green); }
+        .dashboard.red .card { border-top: 3px solid var(--red); }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th { background: #f8f9fa; padding: 10px 12px; text-align: left; font-weight: 600; border-bottom: 2px solid #dee2e6; cursor: pointer; }
+        td { padding: 8px 12px; border-bottom: 1px solid var(--border); }
+        tr:hover { background: #f8f9fa; }
+        .chart-box { max-height: 300px; margin: 15px 0; }
+        @media print { body { background: #fff; } .card { box-shadow: none; border: 1px solid #ddd; } }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="card">
+        <h1>API Test Report{% if report.meta.plan_name != 'default' %} — {{ report.meta.plan_name }}{% endif %}</h1>
+        <p class="meta-line">Framework: {{ report.meta.framework_version }} | Plan: {{ report.meta.plan_file }}</p>
+        <p class="meta-line">{{ report.meta.start_time }} → {{ report.meta.end_time }} ({{ '%.1f'|format(report.meta.duration_sec) }}s)</p>
+    </div>
+
+    <h2>Dashboard</h2>
+    <div class="dashboard {% if report.summary.conclusion == 'PASS' %}green{% else %}red{% endif %}">
+        <div class="card"><div class="value">{{ '%.1f'|format(report.summary.pass_rate) }}%</div><div class="label">Pass Rate</div></div>
+        <div class="card"><div class="value">{{ report.summary.success_users }}/{{ report.summary.total_users }}</div><div class="label">Users</div></div>
+        <div class="card"><div class="value">{{ report.summary.success_requests }}/{{ report.summary.total_requests }}</div><div class="label">Requests</div></div>
+        <div class="card"><div class="value">{{ report.summary.avg_response_ms }}ms</div><div class="label">Avg Response</div></div>
+        <div class="card"><div class="value">P90: {{ report.summary.p90_ms }}ms</div><div class="label">P99: {{ report.summary.p99_ms }}ms</div></div>
+        <div class="card"><div class="value">{{ report.summary.rps }}</div><div class="label">RPS</div></div>
+    </div>
+
+    <h2>Conclusion</h2>
+    <div class="card">
+        <h3 class="{% if report.summary.conclusion == 'PASS' %}pass{% else %}fail{% endif %}">
+            {{ report.summary.conclusion }} {% if report.summary.conclusion == 'PASS' %}✅{% else %}❌{% endif %}
+        </h3>
+        <p>{{ '%.1f'|format(report.summary.pass_rate) }}% {{ '≥' if report.summary.conclusion == 'PASS' else '<' }} {{ report.summary.threshold }}% → {{ report.summary.conclusion }}</p>
+    </div>
+
+    <h2>Error Distribution</h2>
+    <div class="card">
+        <div class="chart-box"><canvas id="errorChart"></canvas></div>
+    </div>
+
+    <h2>User Details</h2>
+    <div class="card">
+        <table id="userTable">
+            <thead><tr>
+                <th>User</th><th>Batch</th><th>Status</th><th>Steps</th><th>Duration</th>
+            </tr></thead>
+            <tbody>
+            {% for u in report.users %}
+            <tr>
+                <td>{{ u.username }}</td>
+                <td>{{ u.batch }}</td>
+                <td class="{% if u.status == 'pass' %}pass{% else %}fail{% endif %}">{{ u.status }}</td>
+                <td>{{ u.success_steps }}/{{ u.total_steps }}</td>
+                <td>{{ '%.1f'|format(u.duration_sec) }}s</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <h2>Interface Stats</h2>
+    <div class="card">
+        <table><thead><tr><th>Interface</th><th>Total</th><th>Success</th><th>Rate</th><th>Avg</th><th>P99</th></tr></thead>
+        <tbody>
+        {% for s in report.interface_stats %}
+        <tr><td>{{ s.interface }}</td><td>{{ s.total }}</td><td>{{ s.success }}</td><td>{{ s.success_rate }}%</td><td>{{ s.avg_ms }}ms</td><td>{{ s.p99_ms }}ms</td></tr>
+        {% endfor %}
+        </tbody></table>
+    </div>
+
+    <h2>Failures</h2>
+    <div class="card">
+        <table><thead><tr><th>User</th><th>Step</th><th>Interface</th><th>Type</th><th>Summary</th></tr></thead>
+        <tbody>
+        {% for f in report.failures %}
+        <tr><td>{{ f.user }}</td><td>{{ f.step_id }}</td><td>{{ f.interface }}</td><td>{{ f.type }}</td><td>{{ f.response_summary }}</td></tr>
+        {% endfor %}
+        {% if not report.failures %}
+        <tr><td colspan="5" style="text-align:center;color:#888;">No failures</td></tr>
+        {% endif %}
+        </tbody></table>
+    </div>
+
+    <h2>Environment</h2>
+    <div class="card">
+        <table><thead><tr><th>Item</th><th>Value</th></tr></thead>
+        <tbody>
+        <tr><td>Hostname</td><td>{{ report.environment.hostname }}</td></tr>
+        <tr><td>Python</td><td>{{ report.environment.python }}</td></tr>
+        <tr><td>OS</td><td>{{ report.environment.os }}</td></tr>
+        {% for dep, ver in report.environment.dependencies.items() %}
+        <tr><td>{{ dep }}</td><td>{{ ver }}</td></tr>
+        {% endfor %}
+        </tbody></table>
+    </div>
+</div>
+
+<script>
+const errCtx = document.getElementById('errorChart').getContext('2d');
+new Chart(errCtx, {
+    type: 'pie',
+    data: {
+        labels: ['Assertions', 'Timeouts', 'Network', '5xx'],
+        datasets: [{
+            data: [{{ report.error_distribution.assertion_failures }}, {{ report.error_distribution.timeouts }}, {{ report.error_distribution.network_errors }}, {{ report.error_distribution.server_errors_5xx }}],
+            backgroundColor: ['#e74c3c', '#f39c12', '#9b59b6', '#e67e22']
+        }]
+    }
+});
+</script>
+<script id="report-data" type="application/json">{{ data_json | safe }}</script>
+</body>
+</html>

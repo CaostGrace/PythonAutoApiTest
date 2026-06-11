@@ -1,0 +1,50 @@
+# 压力测试 — 高并发读接口
+globals:
+  base_url: "https://api.example.com"
+  timeout: 10
+  user_timeout: 60
+
+interfaces:
+  - name: login
+    method: POST
+    url: "{{base_url}}/login"
+    body:
+      username: "{{username}}"
+      password: "{{password}}"
+    extract:
+      - name: token
+        type: jsonpath
+        expression: "$.data.token"
+    is_login: true
+
+  - name: get_order_list
+    method: GET
+    url: "{{base_url}}/orders?page={{"$random.digits(1)"}}"
+    headers:
+      Authorization: "Bearer {{token}}"
+    asserts:
+      - type: status_code
+        expected: 200
+
+  - name: get_product_list
+    method: GET
+    url: "{{base_url}}/products"
+    asserts:
+      - type: status_code
+        expected: 200
+
+test_plan:
+  - id: step_login
+    interface: login
+    repeat: 1
+    failure_handling: stop
+  - id: step_get_orders
+    interface: get_order_list
+    repeat: 50
+    delay_between_repeats: 0.1
+    params:
+      token: "{{step_login.token}}"
+  - id: step_get_products
+    interface: get_product_list
+    repeat: 50
+    delay_between_repeats: 0.1

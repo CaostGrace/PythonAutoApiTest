@@ -1,0 +1,6 @@
+username,password,email
+user_alice@example.com,pass123,alice@test.com
+user_bob@example.com,pass456,bob@test.com
+user_charlie@example.com,pass789,charlie@test.com
+user_diana@example.com,pass012,diana@test.com
+user_eve@example.com,pass345,eve@test.com

@@ -1,0 +1,103 @@
+# 订单全流程 — login → query → update → delete
+globals:
+  base_url: "https://api.example.com"
+  timeout: 30
+  user_timeout: 300
+
+interfaces:
+  - name: login
+    method: POST
+    url: "{{base_url}}/login"
+    headers:
+      Content-Type: "application/json"
+    body:
+      username: "{{username}}"
+      password: "{{password}}"
+    extract:
+      - name: token
+        type: jsonpath
+        expression: "$.data.token"
+      - name: userId
+        type: jsonpath
+        expression: "$.data.userId"
+    asserts:
+      - type: status_code
+        expected: 200
+    is_login: true
+    login_retry: 2
+
+  - name: create_order
+    method: POST
+    url: "{{base_url}}/order/create"
+    headers:
+      Authorization: "Bearer {{token}}"
+    body:
+      userId: "{{userId}}"
+      productId: "{{productId}}"
+      quantity: 1
+    extract:
+      - name: orderId
+        type: jsonpath
+        expression: "$.data.orderId"
+    asserts:
+      - type: status_code
+        expected: 201
+
+  - name: pay_order
+    method: POST
+    url: "{{base_url}}/order/{{orderId}}/pay"
+    headers:
+      Authorization: "Bearer {{token}}"
+    asserts:
+      - type: status_code
+        expected: 200
+
+  - name: ship_order
+    method: POST
+    url: "{{base_url}}/order/{{orderId}}/ship"
+    headers:
+      Authorization: "Bearer {{token}}"
+    asserts:
+      - type: status_code
+        expected: 200
+
+  - name: confirm_receipt
+    method: POST
+    url: "{{base_url}}/order/{{orderId}}/confirm"
+    headers:
+      Authorization: "Bearer {{token}}"
+    asserts:
+      - type: status_code
+        expected: 200
+
+test_plan:
+  - id: step_login
+    interface: login
+    repeat: 1
+    failure_handling: stop
+    retry: 2
+  - id: step_create_order
+    interface: create_order
+    repeat: 1
+    params:
+      productId: "PROD-001"
+      token: "{{step_login.token}}"
+      userId: "{{step_login.userId}}"
+  - id: step_pay_order
+    interface: pay_order
+    repeat: 1
+    params:
+      orderId: "{{step_create_order.orderId}}"
+      token: "{{step_login.token}}"
+  - id: step_ship_order
+    interface: ship_order
+    repeat: 1
+    params:
+      orderId: "{{step_create_order.orderId}}"
+      token: "{{step_login.token}}"
+  - id: step_confirm_receipt
+    interface: confirm_receipt
+    repeat: 1
+    params:
+      orderId: "{{step_create_order.orderId}}"
+      token: "{{step_login.token}}"
