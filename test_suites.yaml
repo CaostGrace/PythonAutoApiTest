@@ -1,0 +1,94 @@
+# ============================================================================
+# 测试套件配置 — test_suites.yaml
+# 定义所有可执行的测试计划，供 Jenkinsfile 动态加载和选择
+# ============================================================================
+
+test_suites:
+  # --------------------------------------------------------------------------
+  # 冒烟测试：核心流程快速验证
+  # --------------------------------------------------------------------------
+  - name: "smoke"
+    description: "冒烟测试 — 登录 + 查询订单 + 更新订单 各1轮，并发1"
+    plan_file: "./examples/plan.yaml"
+    plan_name: "smoke_test"           # 指定 test_plans 中的命名计划
+    accounts_file: "./examples/accounts.csv"
+    rounds: 1
+    concurrency: 1
+    success_threshold: 95
+    enabled: true
+    tags: ["smoke", "quick", "core"]
+
+  # --------------------------------------------------------------------------
+  # 全量回归：多轮次高并发
+  # --------------------------------------------------------------------------
+  - name: "regression"
+    description: "全量回归 — 10个并发用户执行100轮"
+    plan_file: "./examples/plan.yaml"
+    plan_name: "full_flow"            # 同一文件的不同计划
+    accounts_file: "./examples/accounts.csv"
+    rounds: 100
+    concurrency: 10
+    success_threshold: 95
+    enabled: true
+    tags: ["regression", "full", "release"]
+
+  # --------------------------------------------------------------------------
+  # 订单流程专项
+  # --------------------------------------------------------------------------
+  - name: "order_flow"
+    description: "订单流程专项 — 下单 → 支付 → 发货 → 收货完整链路"
+    plan_file: "./plans/order_flow.yaml"
+    accounts_file: "./accounts/order_accounts.csv"
+    rounds: 50
+    concurrency: 5
+    success_threshold: 95
+    enabled: true
+    tags: ["order", "flow", "e2e"]
+
+  # --------------------------------------------------------------------------
+  # 用户管理流程专项
+  # --------------------------------------------------------------------------
+  - name: "user_flow"
+    description: "用户管理专项 — 注册 → 登录 → 信息修改 → 注销"
+    plan_file: "./plans/user_flow.yaml"
+    accounts_file: "./accounts/user_accounts.csv"
+    rounds: 50
+    concurrency: 5
+    success_threshold: 95
+    enabled: true
+    tags: ["user", "flow", "e2e"]
+
+  # --------------------------------------------------------------------------
+  # 压力测试：高并发极限场景（默认禁用，按需手动开启）
+  # --------------------------------------------------------------------------
+  - name: "stress_test"
+    description: "压力测试 — 200并发 × 50轮，评估系统极限"
+    plan_file: "./plans/stress_plan.yaml"
+    accounts_file: "./accounts/stress_accounts.csv"
+    rounds: 50
+    concurrency: 200
+    success_threshold: 80
+    enabled: false
+    tags: ["stress", "performance", "manual"]
+
+  # --------------------------------------------------------------------------
+  # 示例：多计划共享同一配置，仅参数不同
+  # --------------------------------------------------------------------------
+  - name: "nightly"
+    description: "夜间慢速全量 — 低并发长时间执行"
+    plan_file: "./examples/plan.yaml"
+    accounts_file: "./examples/accounts.csv"
+    rounds: 500
+    concurrency: 3
+    success_threshold: 98
+    enabled: true
+    tags: ["nightly", "slow", "daily"]
+
+# ============================================================================
+# 后续扩展规划
+# ============================================================================
+# - 支持按 tags 筛选（如 --tags smoke,core）
+# - 支持计划级 timeout 覆盖
+# - 支持计划依赖（如必须先跑 smoke 再跑 regression）
+# - 支持外部 URL 拉取计划和账号文件
+# ============================================================================
