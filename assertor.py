@@ -1,6 +1,19 @@
-"""断言引擎 — 内置断言 + 自定义断言注册引用"""
+"""断言引擎 — 内置断言 + 自定义断言注册引用
 
-import json
+本模块负责:
+1. 7 种内置断言: status_code / jsonpath / contains / header / script / response_time / json_schema
+2. 自定义断言注册表 (custom_assertions) + ref: 引用机制
+3. 11 种操作符 (用于自定义断言): equals / not_null / is_empty / gt / lt / gte / lte / in_list / contains / regex / length_gt
+4. negate: true 否定断言反转
+5. 步骤级 asserts (覆盖) / asserts_append (追加)
+
+断言执行规则:
+    - asserts 列表按顺序依次执行
+    - 任意一条失败 → 整体标记为失败
+    - 所有断言都通过 → 步骤成功
+"""
+
+import json as _json
 import logging
 from pathlib import Path
 from typing import Any
@@ -12,17 +25,31 @@ from exceptions import ConfigError
 
 logger = logging.getLogger(__name__)
 
-# ─── 操作符 ────────────────────────────────────────────────────────────────────
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 操作符求值
+# ═══════════════════════════════════════════════════════════════════════════════
 
 
 def _eval_operator(value: Any, operator: str, expected: Any) -> bool:
-    """评估操作符"""
+    """根据操作符计算断言结果
+
+    参数:
+        value: 实际提取的值
+        operator: 操作符名称
+        expected: 期望值
+
+    返回:
+        True=通过, False=失败
+    """
     if operator == "equals":
         return value == expected
     if operator == "not_null":
         return value is not None
     if operator == "is_empty":
-        return value is None or value == "" or (isinstance(value, (list, dict)) and len(value) == 0)
+        return value is None or value == "" or (
+            isinstance(value, (list, dict)) and len(value) == 0
+        )
     if operator == "gt":
         return float(value) > float(expected)
     if operator == "lt":
@@ -43,10 +70,13 @@ def _eval_operator(value: Any, operator: str, expected: Any) -> bool:
     raise ConfigError(f"Unknown operator: '{operator}'")
 
 
-# ─── 内置断言 ──────────────────────────────────────────────────────────────────
+# ═══════════════════════════════════════════════════════════════════════════════
+# 内置断言函数
+# ═══════════════════════════════════════════════════════════════════════════════
 
 
 def _assert_status_code(response: HTTPResponse, expected: int) -> tuple[bool, str, dict]:
+    """断言 HTTP 状态码"""
     actual = response.status_code
     passed = actual == expected
     detail = {"type": "status_code", "expected": expected, "actual": actual}
@@ -54,6 +84,7 @@ def _assert_status_code(response: HTTPResponse, expected: int) -> tuple[bool, st
 
 
 def _assert_jsonpath(response: HTTPResponse, expression: str, expected: Any) -> tuple[bool, str, dict]:
+    """断言 JSONPath 表达式结果"""
     try:
         expr = jsonpath_parse(expression)
         matches = [m.value for m in expr.find(response.json())]
@@ -66,12 +97,14 @@ def _assert_jsonpath(response: HTTPResponse, expression: str, expected: Any) -> 
 
 
 def _assert_contains(response: HTTPResponse, expected: str) -> tuple[bool, str, dict]:
+    """断言响应体包含指定文本"""
     passed = expected in response.text
     detail = {"type": "contains", "expected": expected, "found": passed}
     return passed, f"contains '{expected}'", detail
 
 
 def _assert_header(response: HTTPResponse, name: str, expected: str) -> tuple[bool, str, dict]:
+    """断言响应头"""
     actual = response.headers.get(name, "")
     passed = actual == expected
     detail = {"type": "header", "name": name, "expected": expected, "actual": actual}
@@ -79,20 +112,15 @@ def _assert_header(response: HTTPResponse, name: str, expected: str) -> tuple[bo
 
 
 def _assert_script(response: HTTPResponse, script: str) -> tuple[bool, str, dict]:
-    """纯表达式断言（无 import/exec，仅求值表达式）"""
-    # 安全沙箱：仅暴露 response 对象和内置函数
+    """纯表达式断言（安全沙箱: 无 import/exec，仅 eval 表达式）
+    
+    暴露给表达式的变量: response, len, int, str, float, bool, list, dict, True, False, None
+    """
     namespace = {
         "response": response,
-        "len": len,
-        "int": int,
-        "str": str,
-        "float": float,
-        "bool": bool,
-        "list": list,
-        "dict": dict,
-        "True": True,
-        "False": False,
-        "None": None,
+        "len": len, "int": int, "str": str, "float": float,
+        "bool": bool, "list": list, "dict": dict,
+        "True": True, "False": False, "None": None,
     }
     try:
         result = eval(script, {"__builtins__": {}}, namespace)
@@ -107,33 +135,32 @@ def _assert_script(response: HTTPResponse, script: str) -> tuple[bool, str, dict
 
 
 def _assert_response_time(response: HTTPResponse, max_ms: int) -> tuple[bool, str, dict]:
+    """断言响应时间"""
     passed = response.elapsed_ms <= max_ms
     detail = {"type": "response_time", "max_ms": max_ms, "actual_ms": response.elapsed_ms}
     return passed, f"response_time: {response.elapsed_ms:.0f}ms <= {max_ms}ms", detail
 
 
 def _assert_json_schema(response: HTTPResponse, schema_path: str) -> tuple[bool, str, dict]:
-    """JSON Schema 校验（引用外部文件）"""
+    """断言响应符合 JSON Schema（引用外部 .json 文件）"""
     try:
         import jsonschema
         schema_file = Path(schema_path)
         if not schema_file.exists():
             raise ConfigError(f"JSON Schema file not found: {schema_path}")
         with open(schema_file, "r", encoding="utf-8") as f:
-            schema = json.load(f)
+            schema = _json.load(f)
         instance = response.json()
         jsonschema.validate(instance=instance, schema=schema)
         return True, f"json_schema valid: {schema_path}", {"type": "json_schema", "schema": schema_path}
     except ImportError:
-        raise ConfigError("jsonschema library required for json_schema assertion: pip install jsonschema")
+        raise ConfigError("jsonschema library required: pip install jsonschema")
     except Exception as e:
         detail = {"type": "json_schema", "schema": schema_path, "error": str(e)}
         return False, f"json_schema error: {e}", detail
 
 
-# ─── 断言编排 ──────────────────────────────────────────────────────────────────
-
-
+# 内置断言函数注册表: {type_name: function}
 _BUILTIN_ASSERTORS = {
     "status_code": _assert_status_code,
     "jsonpath": _assert_jsonpath,
@@ -145,12 +172,22 @@ _BUILTIN_ASSERTORS = {
 }
 
 
+# ═══════════════════════════════════════════════════════════════════════════════
+# 断言结果
+# ═══════════════════════════════════════════════════════════════════════════════
+
+
 class AssertionResult:
-    """单条断言结果"""
+    """单条断言的执行结果"""
     def __init__(self, passed: bool, message: str, detail: dict):
-        self.passed = passed
-        self.message = message
-        self.detail = detail
+        self.passed = passed      # 是否通过
+        self.message = message    # 描述信息
+        self.detail = detail      # 详细数据（type/expected/actual）
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 断言编排
+# ═══════════════════════════════════════════════════════════════════════════════
 
 
 def run_assertions(
@@ -160,28 +197,33 @@ def run_assertions(
     step_asserts: list[dict] | None = None,
     step_asserts_append: list[dict] | None = None,
 ) -> tuple[bool, list[AssertionResult]]:
-    """执行全部断言
+    """执行全部断言并返回结果
 
-    Args:
-        response: HTTP 响应
-        asserts: 接口定义的断言列表
+    参数:
+        response: HTTP 响应对象
+        asserts: 接口级断言列表
         custom_assertions: 自定义断言注册表
-        step_asserts: 步骤级覆盖断言（完全替换接口的 asserts）
-        step_asserts_append: 步骤级追加断言
+        step_asserts: 步骤级覆盖断言（存在时完全替换接口 asserts）
+        step_asserts_append: 步骤级追加断言（追加到接口 asserts 后面）
 
-    Returns:
+    返回:
         (全部通过?, 断言结果列表)
+
+    断言确定逻辑:
+        1. 若 step_asserts 非 None → 使用步骤断言（完全替换接口断言）
+        2. 否则 → 使用接口 asserts
+        3. 若 step_asserts_append 非 None → 追加到有效列表末尾
     """
+    # 构建自定义断言查找表
     custom_map = _build_custom_map(custom_assertions or [])
 
     # 确定有效断言列表
     if step_asserts is not None:
-        # 步骤级覆盖
-        effective = list(step_asserts)
+        effective = list(step_asserts)  # 步骤覆盖
     else:
-        effective = list(asserts or [])
+        effective = list(asserts or [])  # 接口默认
         if step_asserts_append:
-            effective.extend(step_asserts_append)
+            effective.extend(step_asserts_append)  # 追加
 
     results: list[AssertionResult] = []
     all_passed = True
@@ -199,7 +241,7 @@ def run_assertions(
 
 
 def _build_custom_map(custom_assertions: list[dict]) -> dict[str, dict]:
-    """构建自定义断言注册表 {name: template}"""
+    """构建自定义断言注册表: {name: template_dict}"""
     cmap: dict[str, dict] = {}
     for ca in custom_assertions:
         name = ca.get("name", "")
@@ -214,32 +256,38 @@ def _run_single(
     response: HTTPResponse,
     custom_map: dict[str, dict],
 ) -> tuple[bool, str, dict]:
-    """执行单条断言（支持 ref 引用自定义断言）"""
-    # ref 引用
+    """执行单条断言（支持 ref 引用自定义断言）
+
+    处理流程:
+        1. 若含 ref 字段 → 从 custom_map 查找模板并与当前参数合并（参数覆盖）
+        2. 根据 type 字段分发到对应的内置断言函数
+        3. 若 negate: true → 反转结果
+    """
+    # ref 引用自定义断言: 查找模板并合并参数
     if "ref" in assertion:
         ref_name = assertion["ref"]
         template = custom_map.get(ref_name)
         if not template:
             raise ConfigError(f"Custom assertion '{ref_name}' not found in custom_assertions")
         merged = dict(template)
-        # 参数覆盖
+        # 允许引用时覆盖字段（如 expected, expression, operator）
         for key in ("expected", "expression", "operator", "max_ms", "schema", "script", "name"):
             if key in assertion:
                 merged[key] = assertion[key]
         assertion = merged
 
+    # 是否取反
     negate = assertion.get("negate", False)
     astype = assertion.get("type", "").lower()
 
+    # 按 type 分发到内置断言函数
     if astype == "status_code":
         passed, msg, detail = _BUILTIN_ASSERTORS["status_code"](
             response, assertion.get("expected", 200)
         )
     elif astype == "jsonpath":
         passed, msg, detail = _BUILTIN_ASSERTORS["jsonpath"](
-            response,
-            assertion.get("expression", "$"),
-            assertion.get("expected"),
+            response, assertion.get("expression", "$"), assertion.get("expected"),
         )
     elif astype == "contains":
         passed, msg, detail = _BUILTIN_ASSERTORS["contains"](
@@ -247,9 +295,7 @@ def _run_single(
         )
     elif astype == "header":
         passed, msg, detail = _BUILTIN_ASSERTORS["header"](
-            response,
-            assertion.get("name", ""),
-            assertion.get("expected", ""),
+            response, assertion.get("name", ""), assertion.get("expected", ""),
         )
     elif astype == "script":
         passed, msg, detail = _BUILTIN_ASSERTORS["script"](
@@ -264,28 +310,27 @@ def _run_single(
             response, assertion.get("schema", "")
         )
     else:
-        # 自定义断言的 type 可能不是内置类型名
+        # 非内置类型 → 按自定义断言处理（使用 operator + expression + expected）
         operator = assertion.get("operator", "equals")
         expression = assertion.get("expression", "$")
         expected = assertion.get("expected")
 
-        # 先用 jsonpath 提取值
+        # 用 JSONPath 提取实际值
         try:
             expr = jsonpath_parse(expression)
             matches = [m.value for m in expr.find(response.json())]
             value = matches if len(matches) > 1 else (matches[0] if matches else None)
         except Exception:
             value = None
+
         passed = _eval_operator(value, operator, expected)
         detail = {
-            "type": astype,
-            "expression": expression,
-            "operator": operator,
-            "expected": expected,
-            "actual": value,
+            "type": astype, "expression": expression,
+            "operator": operator, "expected": expected, "actual": value,
         }
         msg = f"custom {operator}: {value} {operator} {expected}"
 
+    # 否定断言: 反转结果
     if negate:
         passed = not passed
         msg = f"NOT({msg})"
