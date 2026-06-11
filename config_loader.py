@@ -297,6 +297,9 @@ def load_config(
     # 断言注册表
     custom_assertions = data.get("custom_assertions", [])
 
+    # 加密方法注册表
+    encrypt_methods = data.get("encrypt_methods", [])
+
     # 计划解析
     resolved_name, steps = resolve_plan_name(data, plan_name)
 
@@ -310,6 +313,7 @@ def load_config(
         "globals": globals_dict,
         "interfaces": interfaces,
         "custom_assertions": custom_assertions,
+        "encrypt_methods": encrypt_methods,
         "plan_name": resolved_name,
         "steps": steps,
     }

@@ -127,33 +127,33 @@
 
 ## 15. 加密/解密引擎
 
-- [ ] 15.1 编写 `encryptor.py`：加密方法注册表（`EncryptMethod` dataclass + `EncryptorRegistry`）
-- [ ] 15.2 实现内置 RSA 加密（`cryptography` 库，支持 PKCS1v15/OAEP padding，公钥文件加载）
-- [ ] 15.3 实现内置 AES 加密（`cryptography` 库，支持 ECB/CBC 模式，key 支持 `${ENV}` 环境变量注入）
-- [ ] 15.4 实现内置 Hash 摘要（`hashlib` 标准库，支持 md5/sha256/sha512，base64/hex 编码）
-- [ ] 15.5 实现 `encrypt_fields()`：字段级请求加密（支持 `a.b.c` 嵌套路径，依次执行多条规则）
-- [ ] 15.6 实现 `encrypt_body()`：请求整体加密
-- [ ] 15.7 实现 `decrypt_body()`：整体响应解密（在 `HTTPResponse` 构建前执行）
-- [ ] 15.8 实现 `decrypt_fields()`：字段级响应解密（解密后注入变量池 `extract_to`）
-- [ ] 15.9 实现 `type: custom` 自定义加密模块动态导入（`importlib.import_module`）
-- [ ] 15.10 集成到 `http_client.py`：请求整体加密 + 响应整体解密 hook 点
-- [ ] 15.11 集成到 `user_runner.py`：字段级加密/解密 hook 点
-- [ ] 15.12 集成到 `config_loader.py`：解析 `encrypt_methods` 顶级字段，步骤级覆盖校验
-- [ ] 15.13 更新 `requirements.txt`：添加 `cryptography` 依赖
+- [x] 15.1 编写 `encryptor.py`：加密方法注册表（`EncryptMethod` dataclass + `EncryptorRegistry`）
+- [x] 15.2 实现内置 RSA 加密（`cryptography` 库，支持 PKCS1v15/OAEP padding，公钥文件加载）
+- [x] 15.3 实现内置 AES 加密（`cryptography` 库，支持 ECB/CBC 模式，key 支持 `${ENV}` 环境变量注入）
+- [x] 15.4 实现内置 Hash 摘要（`hashlib` 标准库，支持 md5/sha256/sha512，base64/hex 编码）
+- [x] 15.5 实现 `encrypt_fields()`：字段级请求加密（支持 `a.b.c` 嵌套路径，依次执行多条规则）
+- [x] 15.6 实现 `encrypt_body()`：请求整体加密
+- [x] 15.7 实现 `decrypt_body()`：整体响应解密（在 `HTTPResponse` 构建前执行）
+- [x] 15.8 实现 `decrypt_fields()`：字段级响应解密（解密后注入变量池 `extract_to`）
+- [x] 15.9 实现 `type: custom` 自定义加密模块动态导入（`importlib.import_module`）
+- [x] 15.10 集成到 `http_client.py`：请求整体加密 + 响应整体解密 hook 点
+- [x] 15.11 集成到 `user_runner.py`：字段级加密/解密 hook 点
+- [x] 15.12 集成到 `config_loader.py`：解析 `encrypt_methods` 顶级字段，步骤级覆盖校验
+- [x] 15.13 更新 `requirements.txt`：添加 `cryptography` 依赖
 
 ## 16. base_url 多域名支持
 
-- [ ] 16.1 扩展 `variable_resolver.py`：支持 `{{dict_key.sub_key}}` 模式（非 `step_` 前缀时从 `user_variables[dict_key][sub_key]` 取值）
-- [ ] 16.2 更新 `config_loader.py`：解析 `globals.base_urls` dict 结构
-- [ ] 16.3 实现接口级 `base_url` 字段（覆盖 globals.base_url）
-- [ ] 16.4 实现步骤级 `base_url` 字段（覆盖接口级 base_url）
-- [ ] 16.5 实现 `{{base_url}}` 解析优先级：步骤 > 接口 > globals.base_url > globals.base_urls.default
-- [ ] 16.6 更新 `apply_env_overrides`：`env_overrides.base_urls` 整体替换（非深度合并）
+- [x] 16.1 扩展 `variable_resolver.py`：支持 `{{dict_key.sub_key}}` 模式（非 `step_` 前缀时从 `user_variables[dict_key][sub_key]` 取值）
+- [x] 16.2 更新 `config_loader.py`：解析 `globals.base_urls` dict 结构
+- [x] 16.3 实现接口级 `base_url` 字段（覆盖 globals.base_url）
+- [x] 16.4 实现步骤级 `base_url` 字段（覆盖接口级 base_url）
+- [x] 16.5 实现 `{{base_url}}` 解析优先级：步骤 > 接口 > globals.base_url > globals.base_urls.default
+- [x] 16.6 更新 `apply_env_overrides`：`env_overrides.base_urls` 整体替换（非深度合并）
 
 ## 17. HTML 标签提取
 
-- [ ] 17.1 更新 `requirements.txt`：添加 `beautifulsoup4`、注释 `lxml`（可选加速）
-- [ ] 17.2 扩展 `extractor.py`：新增 `_extract_html()` 函数（BeautifulSoup + CSS 选择器）
-- [ ] 17.3 支持 `attribute` 参数（提取 HTML 属性如 `value`/`href`/`content`，默认 `text`）
-- [ ] 17.4 支持 `multiple: true` 多元素提取（返回列表，可配合 `|random`）
-- [ ] 17.5 支持 `globals.html_parser` 配置（默认 `html.parser`，可切换 `lxml`）
+- [x] 17.1 更新 `requirements.txt`：添加 `beautifulsoup4`、注释 `lxml`（可选加速）
+- [x] 17.2 扩展 `extractor.py`：新增 `_extract_html()` 函数（BeautifulSoup + CSS 选择器）
+- [x] 17.3 支持 `attribute` 参数（提取 HTML 属性如 `value`/`href`/`content`，默认 `text`）
+- [x] 17.4 支持 `multiple: true` 多元素提取（返回列表，可配合 `|random`）
+- [x] 17.5 支持 `globals.html_parser` 配置（默认 `html.parser`，可切换 `lxml`）

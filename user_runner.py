@@ -111,6 +111,10 @@ class UserRunner:
         self.steps = config["steps"]
         self.plan_name = config["plan_name"]
 
+        # 加密方法注册表（用于 encrypt_fields / decrypt_response）
+        from encryptor import EncryptorRegistry
+        self.encrypt_registry = EncryptorRegistry(config.get("encrypt_methods", []))
+
         # 接口查找表: {interface_name: interface_dict}
         self._interface_map: dict[str, dict] = {
             iface["name"]: iface for iface in self.interfaces
@@ -137,6 +141,21 @@ class UserRunner:
 
         # 首次调用耗时（用于 P99 统计）
         self.first_attempt_times: list[float] = []
+
+    def _resolve_base_url(self, step: dict, iface: dict) -> str | None:
+        """解析 base_url 优先级: 步骤 > 接口 > globals.base_url > globals.base_urls.default
+
+        返回:
+            None（不覆盖）或有效的 base_url 字符串
+        """
+        # 步骤级 base_url
+        if "base_url" in step and step["base_url"]:
+            return step["base_url"]
+        # 接口级 base_url
+        if "base_url" in iface and iface["base_url"]:
+            return iface["base_url"]
+        # globals.base_url 已在 user_variables 中
+        return None
 
     async def run(self) -> UserResult:
         """执行该用户的完整测试计划
@@ -307,6 +326,27 @@ class UserRunner:
                 elif resolved_body:
                     final_body = resolved_body
 
+                # ══ base_url 解析优先级: 步骤 > 接口 > globals.base_url > base_urls.default ══
+                resolved_base_url = self._resolve_base_url(step, iface)
+                if resolved_base_url:
+                    self.user_variables["base_url"] = resolved_base_url
+
+                # ══ 字段级请求加密（body 合并之后、发送之前） ══
+                step_encrypt_fields = step.get("encrypt_fields")      # 步骤级覆盖
+                iface_encrypt_fields = iface.get("encrypt_fields", [])
+                effective_encrypt_fields = step_encrypt_fields if step_encrypt_fields is not None else iface_encrypt_fields
+                if effective_encrypt_fields and isinstance(final_body, dict):
+                    from encryptor import encrypt_fields
+                    final_body = encrypt_fields(final_body, effective_encrypt_fields, self.encrypt_registry)
+
+                # ══ 请求整体加密配置 ══
+                step_encrypt_body = step.get("encrypt_body")
+                iface_encrypt_body = iface.get("encrypt_body")
+                encrypt_body_cfg = step_encrypt_body if step_encrypt_body is not None else iface_encrypt_body
+                encrypt_body_method = None
+                if encrypt_body_cfg and encrypt_body_cfg.get("enabled"):
+                    encrypt_body_method = self.encrypt_registry.get(encrypt_body_cfg["method"])
+
                 # ══ 步骤 3: URL 变量解析 ══
                 url_context = VariableContext(
                     user_variables=self.user_variables,
@@ -317,6 +357,14 @@ class UserRunner:
                 final_url = str(resolved_url) if not isinstance(resolved_url, str) else resolved_url
 
                 method = iface.get("method", "GET").upper()
+
+                # ══ 响应解密配置 ══
+                step_decrypt = step.get("decrypt_response")
+                iface_decrypt = iface.get("decrypt_response")
+                decrypt_cfg = step_decrypt if step_decrypt is not None else iface_decrypt
+                decrypt_method = None
+                if decrypt_cfg and decrypt_cfg.get("enabled") and not decrypt_cfg.get("fields"):
+                    decrypt_method = self.encrypt_registry.get(decrypt_cfg["method"])
 
                 # ══ 步骤 4: Cookie 自动注入（如果开启） ══
                 if self.user_variables.get("cookie_auto_inject"):
@@ -332,7 +380,20 @@ class UserRunner:
                     headers=final_headers,
                     body=final_body,
                     interface=iface,
+                    encrypt_body_method=encrypt_body_method,
+                    decrypt_response_method=decrypt_method,
                 )
+
+                # ══ 字段级响应解密（整体解密后，按 decrypt_response.fields 解密指定字段） ══
+                if decrypt_cfg and decrypt_cfg.get("fields") and response.is_success:
+                    from encryptor import decrypt_fields
+                    try:
+                        resp_json = response.json()
+                        decrypted_vars = decrypt_fields(resp_json, decrypt_cfg["fields"], self.encrypt_registry)
+                        self.user_variables.update(decrypted_vars)
+                        logger.debug("[%s] Response fields decrypted: %s", self.account.username, list(decrypted_vars.keys()))
+                    except Exception as e:
+                        logger.error("[%s] Response field decryption failed: %s", self.account.username, e)
 
                 # ══ 步骤 6: 401 自动重登（仅当还有 retry 额度时的最后一次尝试） ══
                 if response.is_auth_failure and retry_on_auth and attempt == (total_attempts - 1):
@@ -349,6 +410,8 @@ class UserRunner:
                             response = await http.request(
                                 method=method, url=final_url,
                                 headers=final_headers, body=final_body, interface=iface,
+                                encrypt_body_method=encrypt_body_method,
+                                decrypt_response_method=decrypt_method,
                             )
                     except Exception as e:
                         auto_relogin_record = {"time": time.time(), "result": f"failed: {e}"}

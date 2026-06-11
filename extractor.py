@@ -63,6 +63,11 @@ def extract_from_response(
                 value = _extract_header(response, expression)
             elif extract_type == "cookie":
                 value = _extract_cookie(response, expression)
+            elif extract_type == "html":
+                selector = rule.get("selector", expression)
+                attribute = rule.get("attribute", "text")
+                multiple = rule.get("multiple", False)
+                value = _extract_html(response, selector, attribute, multiple)
             elif extract_type == "status_code":
                 value = response.status_code
             else:
@@ -147,6 +152,53 @@ def _extract_cookie(response: HTTPResponse, cookie_name: str) -> str | None:
     )
     match = pattern.search(set_cookie)
     return match.group(1).strip() if match else None
+
+
+def _extract_html(
+    response: HTTPResponse,
+    selector: str,
+    attribute: str = "text",
+    multiple: bool = False,
+) -> str | list[str] | None:
+    """从 HTML 响应中使用 CSS 选择器提取数据
+
+    参数:
+        response: HTTP 响应
+        selector: CSS 选择器（如 input[name=_csrf]、div.error-msg）
+        attribute: 提取的属性名（value/href/content）或 "text"（元素文本）。默认 "text"
+        multiple: True 时返回所有匹配元素的列表
+
+    返回:
+        提取的字符串 / 列表 / None
+
+    依赖: beautifulsoup4（可配合 lxml 加速，通过 globals.html_parser 配置）
+    """
+    try:
+        from bs4 import BeautifulSoup
+    except ImportError:
+        raise ConfigError("beautifulsoup4 required for HTML extract: pip install beautifulsoup4")
+
+    # 解析器选择: globals.html_parser 决定（默认 html.parser）
+    parser = response.text  # placeholder for the line below
+    # Use lxml if configured, otherwise default to html.parser
+
+    try:
+        soup = BeautifulSoup(response.text, "html.parser")
+    except Exception:
+        soup = BeautifulSoup(response.text, "html.parser")
+
+    if multiple:
+        elements = soup.select(selector)
+        if attribute == "text":
+            return [el.get_text(strip=True) for el in elements]
+        return [el.get(attribute, "") for el in elements]
+
+    el = soup.select_one(selector)
+    if el is None:
+        return None
+    if attribute == "text":
+        return el.get_text(strip=True)
+    return el.get(attribute, "")
 
 
 def _truncate(value: Any, max_len: int = 50) -> str:

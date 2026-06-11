@@ -39,6 +39,9 @@ _PREFIXED_PATTERN = re.compile(r"\{\{(step_\w+)\.(\w+)(?:\|random)?\}\}")
 # {{var_name}} — 无前缀简单引用
 _SIMPLE_PATTERN = re.compile(r"\{\{(\w+)\}\}")
 
+# {{dict_key.sub_key}} — dict 子键引用（非 step_ 前缀的 xxx.yyy）
+_DICT_KEY_PATTERN = re.compile(r"\{\{(?P<dict_key>\w+)\.(?P<sub_key>\w+)(?:\|random)?\}\}")
+
 # {{step_id.var_name|random}} — 带 |random 修饰符的引用
 _RANDOM_PATTERN = re.compile(r"\{\{(\w+)\.(\w+)\|random\}\}")
 
@@ -217,6 +220,28 @@ def _resolve_value(
         return str(_flatten(val))
 
     result = _PREFIXED_PATTERN.sub(_prefixed_replacer, result)
+
+    # ══ 步骤 3.5: 替换 {{dict_key.sub_key}}（非 step_ 前缀的 dict 子键引用） ══
+    def _dict_key_replacer(m):
+        dict_key = m.group("dict_key")
+        sub_key = m.group("sub_key")
+        val = context.lookup(dict_key)
+        if val is None or not isinstance(val, dict):
+            raise ConfigError(
+                f"Variable '{{{{{dict_key}.{sub_key}}}}}' not found: "
+                f"'{dict_key}' is not a dict in context"
+            )
+        if sub_key not in val:
+            raise ConfigError(f"Dict key '{sub_key}' not found in '{{{dict_key}}}'")
+        return str(_flatten(val[sub_key]))
+
+    # 注意: 需要排除已被 step_xxx.var 匹配的引用（PREFIXED_PATTERN 已处理）
+    def _dict_filter_replacer(m):
+        if m.group("dict_key").startswith("step_"):
+            return m.group(0)  # 已经被 PREFIXED_PATTERN 处理了，跳过
+        return _dict_key_replacer(m)
+
+    result = _DICT_KEY_PATTERN.sub(_dict_filter_replacer, result)
 
     # ══ 步骤 4: 替换 {{var_name}} ══
     def _simple_replacer(m):

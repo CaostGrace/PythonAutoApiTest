@@ -151,6 +151,8 @@ class AsyncHTTPClient:
         headers: dict | None = None,
         body: Any = None,
         interface: dict | None = None,
+        encrypt_body_method: "EncryptMethod | None" = None,
+        decrypt_response_method: "EncryptMethod | None" = None,
     ) -> "HTTPResponse":
         """执行一次 HTTP 请求
 
@@ -160,6 +162,8 @@ class AsyncHTTPClient:
             headers: 额外请求头
             body: 请求体（dict 或 str）
             interface: 接口定义（用于获取接口级 timeout 覆盖）
+            encrypt_body_method: 整体请求加密方法（可选）
+            decrypt_response_method: 整体响应解密方法（可选）
 
         返回:
             HTTPResponse: 统一响应对象（含状态码/Headers/Body/耗时）
@@ -168,9 +172,11 @@ class AsyncHTTPClient:
             1. 生成 X-Request-Id 和超时值
             2. 构建完整 headers（User-Agent + X-Request-Id + 传入 headers）
             3. 序列化 body（JSON/Form/Text，根据 Content-Type 决定）
-            4. 发送 HTTP 请求
-            5. 读取响应体（若超 max_response_size 则截断）
-            6. 返回统一 HTTPResponse 对象
+            4. 若 encrypt_body_method 非空 → 整体加密 body
+            5. 发送 HTTP 请求
+            6. 读取响应体（若超 max_response_size 则截断）
+            7. 若 decrypt_response_method 非空 → 整体解密响应体
+            8. 返回统一 HTTPResponse 对象
         """
         if not self._client:
             raise RuntimeError("HTTPClient not initialized, use 'async with' context")
@@ -184,6 +190,13 @@ class AsyncHTTPClient:
 
         # 序列化 body
         content = self._serialize_body(body, final_headers)
+
+        # ══ 请求整体加密（在序列化之后、发送之前） ══
+        if encrypt_body_method is not None and content is not None:
+            from encryptor import encrypt_body as _encrypt_body
+            if isinstance(content, str):
+                content = content.encode("utf-8")
+            content = _encrypt_body(content, encrypt_body_method)
 
         logger.debug(
             "[%s] %s %s (timeout=%ss, verify_ssl=%s)",
@@ -202,6 +215,11 @@ class AsyncHTTPClient:
 
             # 读取响应体（可能截断）
             raw_body = await self._read_response_body(resp)
+
+            # ══ 响应解密（在构建 HTTPResponse 之前） ══
+            if decrypt_response_method is not None and raw_body:
+                from encryptor import decrypt_body as _decrypt_body
+                raw_body = _decrypt_body(raw_body, decrypt_response_method)
 
             return HTTPResponse(
                 status_code=resp.status_code,
