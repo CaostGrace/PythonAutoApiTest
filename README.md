@@ -70,7 +70,7 @@ python runner.py \
 | `--plan-name` | 第一个计划 | 指定 `test_plans` 中的命名计划 |
 | `--list-plans` | — | 列出所有可用计划（配合 `--json` JSON输出） |
 | `--accounts` | `./accounts.csv` | 账号 CSV 文件路径 |
-| `--rounds` | `1` | 总执行轮次 |
+| `--rounds` | `1` | 总执行轮次（总用户数 = rounds × concurrency） |
 | `--concurrency` | `1` | 每批次并发虚拟用户数 |
 | `--ramp-up` | `0` | 斜坡启动间隔秒数 |
 | `--report-dir` | `./reports` | 报告输出目录 |

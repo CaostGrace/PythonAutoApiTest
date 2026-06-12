@@ -65,7 +65,7 @@ def parse_args() -> argparse.Namespace:
 
     # ── 执行控制 ──
     parser.add_argument("--rounds", type=int, default=1,
-                        help="总执行轮次（默认 1）")
+                        help="总执行轮次，每轮有 --concurrency 个虚拟用户并发（总用户数 = rounds × concurrency）")
     parser.add_argument("--concurrency", type=int, default=1,
                         help="每批次并发虚拟用户数（默认 1）")
     parser.add_argument("--ramp-up", type=float, default=0,
@@ -146,8 +146,9 @@ async def main():
     globals_dict = data["globals"]
     logger.info("=" * 60)
     logger.info("API Test Framework — %s", plan_name)
-    logger.info("Plan: %s | Accounts: %s | Rounds: %d | Concurrency: %d",
-                args.plan, args.accounts, args.rounds, args.concurrency)
+    logger.info("Plan: %s | Accounts: %s | Rounds: %d | Concurrency: %d | Total users: %d",
+                args.plan, args.accounts, args.rounds, args.concurrency,
+                args.rounds * args.concurrency)
     logger.info("Threshold: %.1f%% | Ramp-up: %.1fs", args.success_threshold, args.ramp_up)
     logger.info("Report dir: %s", report_subdir)
     if args.env_pairs:

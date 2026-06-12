@@ -8,7 +8,8 @@
 5. 批次结束后统一回收 account_pool 中的 active 账号
 
 执行公式:
-    N = min(concurrency, pool.available_count, remaining_rounds)
+    total_users = rounds × concurrency
+    每批次人数 = min(concurrency, pool.available_count, remaining_rounds)
 """
 
 import asyncio
@@ -50,7 +51,7 @@ class BatchExecutor:
         参数:
             pool: 账号池管理器
             config: 经过 load_config() 校验的完整配置（含 globals, interfaces, steps 等）
-            rounds: 总执行轮次（即需要执行的虚拟用户总数）
+            rounds: 总执行轮次数（每轮有 concurrency 个虚拟用户并发，总用户数 = rounds × concurrency）
             concurrency: 每批次最大并发用户数
             ramp_up: 斜坡启动间隔秒数（0=即时全部启动）
             success_threshold: 成功率阈值（0-100），用于最终 is_passed() 判断
@@ -82,22 +83,27 @@ class BatchExecutor:
         # 注册系统信号处理器（SIGINT=Ctrl+C, SIGTERM=终止信号）
         self._register_signals()
 
+        # 总用户数 = 轮次 × 每轮并发数
+        total_users = self.rounds * self.concurrency
+
         # 检查账号池是否足够
-        if self.pool.available_count < self.rounds:
+        if self.pool.available_count < total_users:
             logger.warning(
-                "Account pool has %d accounts but %d rounds requested. "
-                "Will execute %d rounds max.",
-                self.pool.available_count, self.rounds, self.pool.available_count,
+                "Account pool has %d accounts but %d total users requested "
+                "(%d rounds × %d concurrency). Will execute at most %d users.",
+                self.pool.available_count, total_users,
+                self.rounds, self.concurrency,
+                self.pool.available_count,
             )
 
-        total_start = time.monotonic()      # 记录总开始时间
-        remaining_rounds = self.rounds       # 剩余待执行轮次
+        total_start = time.monotonic()     # 记录总开始时间
+        remaining_rounds = total_users      # 剩余待执行用户数
 
         # ══ 批次循环 ══
         while remaining_rounds > 0 and not self._shutdown_event.is_set():
             batch_num = self._batches_completed + 1
 
-            # 计算本批次人数: 取 concurrency、可用账号数、剩余轮次三者最小值
+            # 计算本批次人数: 取 concurrency、可用账号数、剩余用户数三者最小值
             batch_size = min(
                 self.concurrency,
                 self.pool.available_count,
@@ -106,7 +112,7 @@ class BatchExecutor:
             if batch_size == 0:
                 if self.pool.available_count == 0:
                     logger.warning(
-                        "Account pool exhausted, stopping. %d rounds skipped.",
+                        "Account pool exhausted, stopping. %d users skipped.",
                         remaining_rounds,
                     )
                 break
