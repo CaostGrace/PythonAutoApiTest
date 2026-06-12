@@ -32,6 +32,7 @@ logger = logging.getLogger(__name__)
 def extract_from_response(
     response: HTTPResponse,
     extract_rules: list[dict],
+    html_parser: str = "html.parser",
 ) -> dict[str, Any]:
     """从 HTTP 响应中提取变量
 
@@ -67,7 +68,7 @@ def extract_from_response(
                 selector = rule.get("selector", expression)
                 attribute = rule.get("attribute", "text")
                 multiple = rule.get("multiple", False)
-                value = _extract_html(response, selector, attribute, multiple)
+                value = _extract_html(response, selector, attribute, multiple, html_parser)
             elif extract_type == "status_code":
                 value = response.status_code
             else:
@@ -159,6 +160,7 @@ def _extract_html(
     selector: str,
     attribute: str = "text",
     multiple: bool = False,
+    parser: str = "html.parser",
 ) -> str | list[str] | None:
     """从 HTML 响应中使用 CSS 选择器提取数据
 
@@ -178,10 +180,11 @@ def _extract_html(
     except ImportError:
         raise ConfigError("beautifulsoup4 required for HTML extract: pip install beautifulsoup4")
 
+    # 解析器选择: lxml (需安装) 或 html.parser (标准库)
     try:
-        soup = BeautifulSoup(response.text, "html.parser")
+        soup = BeautifulSoup(response.text, parser)
     except Exception:
-        soup = BeautifulSoup(response.text, "html.parser")
+        soup = BeautifulSoup(response.text, "html.parser")  # fallback
 
     if multiple:
         elements = soup.select(selector)

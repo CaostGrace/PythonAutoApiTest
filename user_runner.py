@@ -132,6 +132,9 @@ class UserRunner:
         self.user_variables.setdefault("cookie_auto_inject", False)
         self.user_variables.setdefault("verbose_request_log", False)
 
+        # HTML 解析器配置
+        self.html_parser = self.globals.get("html_parser", "html.parser")
+
         # is_login 提取变量提升（account.session 包含登录步骤提取的变量）
         self.user_variables.update(account.session or {})
 
@@ -448,7 +451,7 @@ class UserRunner:
 
                 # ══ 步骤 7: 从响应中提取变量 ══
                 extract_rules = iface.get("extract", [])
-                extracted = extract_from_response(response, extract_rules)
+                extracted = extract_from_response(response, extract_rules, self.html_parser)
 
                 # is_login 接口提取的变量自动提升到用户变量池
                 if iface.get("is_login"):
@@ -559,7 +562,7 @@ class UserRunner:
             if response.is_success:
                 # 提取新 token 等变量并更新用户变量池
                 extract_rules = login_iface.get("extract", [])
-                extracted = extract_from_response(response, extract_rules)
+                extracted = extract_from_response(response, extract_rules, self.html_parser)
                 self.user_variables.update(extracted)
                 logger.info("[%s] Auto re-login successful", self.account.username)
                 return True
