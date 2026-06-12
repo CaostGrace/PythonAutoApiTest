@@ -27,7 +27,6 @@ from http_client import AsyncHTTPClient, HTTPResponse
 from variable_resolver import VariableContext, resolve_variables
 from extractor import extract_from_response
 from assertor import run_assertions, AssertionResult
-from exceptions import StepFailureError, AuthFailureError
 
 logger = logging.getLogger(__name__)
 
@@ -171,6 +170,8 @@ class UserRunner:
         """
         started = time.monotonic()
         result = UserResult(username=self.account.username, batch=self.batch_num)
+        # 计算预期的总执行次数（每个步骤的 repeat 次数的总和）
+        result.total_steps = sum(s.get("repeat", 1) for s in self.steps)
 
         # 使用 async with 上下文管理 HTTP 客户端生命周期
         async with AsyncHTTPClient(self.globals) as http:
@@ -230,8 +231,11 @@ class UserRunner:
                     if delay > 0 and (rep < repeat_count - 1 or not done):
                         await asyncio.sleep(delay)
 
+                # 更新登录状态：首个 is_login 步骤完成后标记成功/失败
+                if iface.get("is_login") and result.login_status == "not_attempted":
+                    result.login_status = "success" if result.steps and result.steps[-1].success else "failed"
+
         # ══ 汇总结果 ══
-        result.total_steps = len(self.steps)
         result.duration_sec = time.monotonic() - started
         result.status = "pass" if result.failed_steps == 0 else "failed"
 
@@ -286,11 +290,12 @@ class UserRunner:
         for attempt in range(total_attempts):
             try:
                 # ══ 步骤 1: 变量解析（每次尝试都重新解析） ══
-                # params 注入变量（优先级最高）
-                resolved_params, _ = resolve_variables(
-                    step.get("params", {}),
+                # 先预解析 step params（如将 {{step_xxx.var}} 解析为实际值），
+                # 再作为 VariableContext.step_params 注入（最高优先级覆盖同名变量）
+                step_params_raw = step.get("params", {})
+                resolved_step_params, _ = resolve_variables(
+                    step_params_raw,
                     VariableContext(
-                        step_params=step.get("params", {}),
                         user_variables=self.user_variables,
                         step_variables=self.step_variables,
                     ),
@@ -300,6 +305,7 @@ class UserRunner:
                 resolved_headers, _ = resolve_variables(
                     step.get("headers", {}),
                     VariableContext(
+                        step_params=resolved_step_params,
                         user_variables=self.user_variables,
                         step_variables=self.step_variables,
                     ),
@@ -309,6 +315,7 @@ class UserRunner:
                 resolved_body, _ = resolve_variables(
                     step.get("body", {}),
                     VariableContext(
+                        step_params=resolved_step_params,
                         user_variables=self.user_variables,
                         step_variables=self.step_variables,
                     ),
@@ -318,6 +325,17 @@ class UserRunner:
                 # headers: 接口定义为基础，步骤覆盖同名 key
                 final_headers = dict(iface.get("headers", {}))
                 final_headers = _deep_merge(final_headers, resolved_headers)
+
+                # 解析合并后 headers 中的变量（如 Authorization: Bearer {{accessToken}}）
+                if isinstance(final_headers, dict):
+                    final_headers, _ = resolve_variables(
+                        final_headers,
+                        VariableContext(
+                            step_params=resolved_step_params,
+                            user_variables=self.user_variables,
+                            step_variables=self.step_variables,
+                        ),
+                    )
 
                 # body: 接口定义为基础，步骤覆盖同名 key
                 final_body = dict(iface.get("body", {})) if isinstance(iface.get("body"), dict) else iface.get("body")
@@ -331,7 +349,18 @@ class UserRunner:
                 if resolved_base_url:
                     self.user_variables["base_url"] = resolved_base_url
 
-                # ══ 字段级请求加密（body 合并之后、发送之前） ══
+                # ══ 解析合并后 body 中的变量（必须在 encrypt_fields 之前，确保加密的是明文值） ══
+                if isinstance(final_body, dict):
+                    final_body, _ = resolve_variables(
+                        final_body,
+                        VariableContext(
+                            step_params=resolved_step_params,
+                            user_variables=self.user_variables,
+                            step_variables=self.step_variables,
+                        ),
+                    )
+
+                # ══ 字段级请求加密（body 合并 + 变量解析之后、发送之前） ══
                 step_encrypt_fields = step.get("encrypt_fields")      # 步骤级覆盖
                 iface_encrypt_fields = iface.get("encrypt_fields", [])
                 effective_encrypt_fields = step_encrypt_fields if step_encrypt_fields is not None else iface_encrypt_fields
@@ -349,6 +378,7 @@ class UserRunner:
 
                 # ══ 步骤 3: URL 变量解析 ══
                 url_context = VariableContext(
+                    step_params=resolved_step_params,
                     user_variables=self.user_variables,
                     step_variables=self.step_variables,
                 )
@@ -425,6 +455,8 @@ class UserRunner:
                     for k, v in extracted.items():
                         if v is not None:
                             self.user_variables[k] = v
+                    # 通知账号池：登录成功，更新状态为 active
+                    await self.pool.mark_logged_in(self.account, dict(extracted))
 
                 # 存储到步骤级变量（供后续步骤通过 {{step_id.var}} 引用）
                 self.step_variables[step_id] = dict(extracted)

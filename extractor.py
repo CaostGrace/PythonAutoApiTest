@@ -178,10 +178,6 @@ def _extract_html(
     except ImportError:
         raise ConfigError("beautifulsoup4 required for HTML extract: pip install beautifulsoup4")
 
-    # 解析器选择: globals.html_parser 决定（默认 html.parser）
-    parser = response.text  # placeholder for the line below
-    # Use lxml if configured, otherwise default to html.parser
-
     try:
         soup = BeautifulSoup(response.text, "html.parser")
     except Exception:

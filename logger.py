@@ -24,7 +24,14 @@ def setup_logging(log_level: str = "INFO", log_file: str | None = None) -> loggi
     root_logger.handlers.clear()
 
     # 控制台 handler — INFO 及以上
-    console_handler = logging.StreamHandler(sys.stdout)
+    # Windows 上 sys.stdout 可能使用 GBK 编码，强制替换为 UTF-8
+    stream = sys.stdout
+    if hasattr(stream, "reconfigure"):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+    console_handler = logging.StreamHandler(stream)
     console_handler.setLevel(level)
     console_fmt = logging.Formatter(
         fmt="%(asctime)s [%(levelname)-7s] %(message)s",

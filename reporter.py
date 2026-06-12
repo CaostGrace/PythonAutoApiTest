@@ -51,7 +51,7 @@ except ImportError:
 
 try:
     import tenacity
-    _tenacity_version = tenacity.__version__
+    _tenacity_version = getattr(tenacity, "__version__", "unknown")
 except ImportError:
     _tenacity_version = "unknown"
 

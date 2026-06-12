@@ -74,6 +74,50 @@ test_suites:
     tags: ["stress", "performance", "manual"]
 
   # --------------------------------------------------------------------------
+  # 拍卖出价流程测试 — 智能出价全链路
+  # rounds : 代表需要测试多少轮
+  # concurrency： 代表每轮多少个用户进行并发测试
+  # --------------------------------------------------------------------------
+  - name: "bidding_flow"
+    description: "拍卖出价流程 — 登录 → 拍场列表 → 刷新出价 → 智能出价，2并发3轮"
+    plan_file: "./plans/bidding_flow.yaml"
+    plan_name: "bidding_flow"
+    accounts_file: "./accounts/accounts.csv"
+    rounds: 3
+    concurrency: 2
+    success_threshold: 95
+    enabled: true
+    tags: ["bidding", "auction", "flow"]
+
+  # --------------------------------------------------------------------------
+  # 拍卖出价流程 — 冒烟测试（快速验证）
+  # --------------------------------------------------------------------------
+  - name: "bidding_smoke"
+    description: "拍卖冒烟测试 — 仅登录 + 拍场列表，1并发1轮"
+    plan_file: "./plans/bidding_flow.yaml"
+    plan_name: "smoke_check"
+    accounts_file: "./accounts/accounts.csv"
+    rounds: 1
+    concurrency: 1
+    success_threshold: 95
+    enabled: true
+    tags: ["bidding", "smoke", "quick"]
+
+  # --------------------------------------------------------------------------
+  # 后台用户注册流程（按需使用）
+  # --------------------------------------------------------------------------
+  - name: "admin_register"
+    description: "后台用户注册 — CSRF → 管理员登录 → 注册用户 → 搜索"
+    plan_file: "./plans/bidding_flow.yaml"
+    plan_name: "admin_register"
+    accounts_file: "./accounts/accounts.csv"
+    rounds: 1
+    concurrency: 1
+    success_threshold: 95
+    enabled: false
+    tags: ["admin", "register", "manual"]
+
+  # --------------------------------------------------------------------------
   # 示例：多计划共享同一配置，仅参数不同
   # --------------------------------------------------------------------------
   - name: "nightly"

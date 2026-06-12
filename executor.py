@@ -149,6 +149,11 @@ class BatchExecutor:
                     login_failed += 1
                     await self.pool.discard(accounts[i], f"Exception: {result}")
 
+            # 批次结束后统一清理所有 active 状态账号（清空 session，放回池中）
+            recycled = await self.pool.recycle_all_active()
+            if recycled:
+                logger.debug("Recycled %d active accounts after batch %d", recycled, batch_num)
+
             # 更新计数
             self._batches_completed += 1
             remaining_rounds -= batch_size

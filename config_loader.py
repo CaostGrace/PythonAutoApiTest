@@ -197,16 +197,39 @@ def resolve_plan_name(data: dict, plan_name: str | None = None) -> tuple[str, li
     return first, test_plans[first]
 
 
-def list_plans(data: dict, as_json: bool = False) -> str | dict:
-    """列出所有可用计划"""
+def _collect_available_plans(data: dict) -> list[dict]:
+    """从原始 YAML 数据中收集所有可用计划摘要"""
     if "test_plan" in data:
+        return [{"name": "default", "steps": len(data["test_plan"])}]
+    elif "test_plans" in data:
+        test_plans = data["test_plans"]
+        return [
+            {"name": name, "steps": len(steps)}
+            for name, steps in test_plans.items()
+        ]
+    return []
+
+
+def list_plans(data: dict, as_json: bool = False) -> str | dict:
+    """列出所有可用计划
+
+    支持两种输入：
+    - 原始 YAML 数据（含 test_plan / test_plans 顶层键）
+    - load_config() 处理后的数据（含 available_plans）
+    """
+    if "available_plans" in data:
+        # load_config() 处理后的数据格式
+        plan_info = data["available_plans"]
+    elif "test_plan" in data:
         plan_info = [{"name": "default", "steps": len(data["test_plan"])}]
-    else:
+    elif "test_plans" in data:
         test_plans = data["test_plans"]
         plan_info = [
             {"name": name, "steps": len(steps)}
             for name, steps in test_plans.items()
         ]
+    else:
+        plan_info = []
 
     if as_json:
         return {"plans": plan_info, "total": len(plan_info)}
@@ -303,6 +326,9 @@ def load_config(
     # 计划解析
     resolved_name, steps = resolve_plan_name(data, plan_name)
 
+    # 收集所有可用计划信息（供 --list-plans 使用）
+    available_plans = _collect_available_plans(data)
+
     # 编译期校验
     validate_interface_references(steps, interface_names, resolved_name)
     detect_circular_dependency(steps)
@@ -316,4 +342,5 @@ def load_config(
         "encrypt_methods": encrypt_methods,
         "plan_name": resolved_name,
         "steps": steps,
+        "available_plans": available_plans,
     }

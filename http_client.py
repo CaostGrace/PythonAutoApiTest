@@ -328,9 +328,14 @@ class HTTPResponse:
         self.text = text
 
     def json(self) -> Any:
-        """解析响应体为 JSON 对象"""
+        """解析响应体为 JSON 对象（解析失败返回空 dict）"""
         import json as _json
-        return _json.loads(self._body) if self._body else {}
+        if not self._body:
+            return {}
+        try:
+            return _json.loads(self._body)
+        except (_json.JSONDecodeError, ValueError):
+            return {}
 
     @property
     def body_bytes(self) -> bytes:

@@ -95,56 +95,66 @@ async def main():
     """异步主函数：协调整体执行流程"""
     args = parse_args()
 
-    # ── 步骤 1: 初始化日志系统 ──
-    # 报告目录若不存在则创建
-    report_dir = Path(args.report_dir)
-    report_dir.mkdir(parents=True, exist_ok=True)
-    log_file = str(report_dir / "test.log")
-    # --list-plans 模式始终用 DEBUG 级别以显示完整信息
-    log_level = "DEBUG" if args.list_plans else args.log_level
-    setup_logging(log_level, log_file)
-
-    # ── 步骤 2: 处理环境覆盖 JSON ──
-    env_overrides = None
-    if args.env_overrides:
-        env_overrides = json.loads(args.env_overrides)
-
-    # ── 步骤 3: 加载并校验 YAML 配置 ──
+    # ── 步骤 1: 加载并校验 YAML 配置 ──
     # --list-plans 模式下不指定 plan_name，由 config_loader 自动取第一个
     data = load_config(
         plan_path=args.plan,
         plan_name=args.plan_name if not args.list_plans else None,
         env_kv_pairs=args.env_pairs if args.env_pairs else None,
-        env_overrides_json=env_overrides,
+        env_overrides_json=args.env_overrides if args.env_overrides else None,
     )
 
-    # ── 步骤 4: --list-plans 快速退出路径 ──
+    # ── 步骤 2: --list-plans 快速退出路径（不需要报告子目录） ──
     if args.list_plans:
+        # 初始化日志（仅控制台，不需要子目录）
+        reports_root = Path(args.report_dir)
+        reports_root.mkdir(parents=True, exist_ok=True)
+        log_file = str(reports_root / "list_plans.log")
+        setup_logging("DEBUG", log_file)
+
         if args.list_json:
-            # JSON 格式输出，供脚本/CI 消费
             output = list_plans(data, as_json=True)
             print(json.dumps(output, indent=2, ensure_ascii=False))
         else:
-            # 人类可读格式输出
             print(list_plans(data))
-        return  # 不执行测试，直接退出
+        return
 
-    # ── 步骤 5: 初始化账号池 ──
+    # ── 步骤 3: 构建报告输出子目录 ──
+    # 结构: {report_dir}/{plan_name}/{yyyy-MM-dd_HH-mm-ss}/
+    plan_name = data["plan_name"]
+    plan_name_safe = plan_name.replace("/", "_").replace("\\", "_").replace(" ", "_")
+    timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+
+    reports_root = Path(args.report_dir)
+    report_subdir = reports_root / plan_name_safe / timestamp
+    report_subdir.mkdir(parents=True, exist_ok=True)
+
+    # ── 步骤 4: 初始化日志系统（日志文件写入子目录） ──
+    log_file = str(report_subdir / "test.log")
+    log_level = args.log_level
+    setup_logging(log_level, log_file)
+
+    # ── 步骤 5: 处理环境覆盖 JSON ──
+    env_overrides = None
+    if args.env_overrides:
+        env_overrides = json.loads(args.env_overrides)
+
+    # ── 步骤 6: 初始化账号池 ──
     pool = AccountPool(args.accounts)
 
-    # ── 步骤 6: 打印启动信息 ──
+    # ── 步骤 7: 打印启动信息 ──
     globals_dict = data["globals"]
-    plan_name = data["plan_name"]
     logger.info("=" * 60)
     logger.info("API Test Framework — %s", plan_name)
     logger.info("Plan: %s | Accounts: %s | Rounds: %d | Concurrency: %d",
                 args.plan, args.accounts, args.rounds, args.concurrency)
     logger.info("Threshold: %.1f%% | Ramp-up: %.1fs", args.success_threshold, args.ramp_up)
+    logger.info("Report dir: %s", report_subdir)
     if args.env_pairs:
         logger.info("Env overrides: %s", args.env_pairs)
     logger.info("=" * 60)
 
-    # ── 步骤 7: 创建批次调度器并执行 ──
+    # ── 步骤 8: 创建批次调度器并执行 ──
     executor = BatchExecutor(
         pool=pool,
         config=data,
@@ -162,15 +172,9 @@ async def main():
     # 记录结束时间
     end_time = datetime.now()
 
-    # ── 步骤 8: 生成报告 ──
-    # 报告文件名：report_{计划名}_{时间戳}.html|.json
-    # 时间戳格式：yyyy-MM-dd_HH-mm-ss（如 2026-06-11_12-05-30）
-    timestamp = end_time.strftime("%Y-%m-%d_%H-%M-%S")
-    plan_name_safe = plan_name.replace("/", "_").replace("\\", "_")  # 防止路径注入
-    report_prefix = f"report_{plan_name_safe}_{timestamp}"
-
-    json_path = report_dir / f"{report_prefix}.json"
-    html_path = report_dir / f"{report_prefix}.html"
+    # ── 步骤 9: 生成报告（全部写入 report_subdir） ──
+    json_path = report_subdir / "report.json"
+    html_path = report_subdir / "report.html"
 
     # 记录完整启动命令（供报告使用）
     command_line = " ".join(sys.argv)
@@ -179,7 +183,7 @@ async def main():
     pool_stats = {
         "total": pool.total_count,
         "batches": executor.get_batches_count(),
-        "discarded_accounts": [],  # 后续可扩展：记录被丢弃的账号详情
+        "discarded_accounts": [],
     }
 
     # 调用 reporter 生成报告数据结构
@@ -206,7 +210,9 @@ async def main():
     template_dir = Path(__file__).parent / "templates"
     render_html_report(report_data, template_dir, html_path, sensitive_fields)
 
-    # ── 步骤 9: 判断退出码 ──
+    logger.info("Reports saved to: %s", report_subdir)
+
+    # ── 步骤 10: 判断退出码 ──
     # 提前终止（Ctrl+C）视为失败
     passed = executor.is_passed()
     if interrupted:
@@ -215,12 +221,12 @@ async def main():
 
     if passed:
         # 通过：成功率 ≥ 阈值
-        logger.info("✅ ALL TESTS PASSED (%.1f%% >= %.1f%%)",
+        logger.info("[PASS] ALL TESTS PASSED (%.1f%% >= %.1f%%)",
                      report_data["summary"]["pass_rate"], args.success_threshold)
         sys.exit(0)
     else:
         # 失败：成功率 < 阈值
-        logger.error("❌ TESTS FAILED (%.1f%% < %.1f%%)",
+        logger.error("[FAIL] TESTS FAILED (%.1f%% < %.1f%%)",
                       report_data["summary"]["pass_rate"], args.success_threshold)
         sys.exit(1)
 

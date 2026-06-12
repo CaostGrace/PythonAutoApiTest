@@ -3,137 +3,423 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>API Test Report — {{ report.meta.plan_name }}</title>
+    <title>API 测试报告 — {{ report.meta.plan_name }}</title>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
     <style>
         :root {
             --green: #27ae60; --red: #e74c3c; --orange: #f39c12; --blue: #3498db;
-            --bg: #f5f6fa; --card-bg: #fff; --text: #2c3e50; --border: #eee;
+            --purple: #9b59b6; --teal: #1abc9c; --bg: #f0f2f5; --card-bg: #fff;
+            --text: #2c3e50; --text-secondary: #7f8c8d; --border: #e8ecf1;
         }
         * { margin: 0; padding: 0; box-sizing: border-box; }
-        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); }
-        .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
-        h1 { font-size: 1.8em; margin-bottom: 5px; }
-        h2 { font-size: 1.3em; margin: 30px 0 15px; border-bottom: 2px solid var(--border); padding-bottom: 8px; }
-        .card { background: var(--card-bg); border-radius: 8px; padding: 20px; margin-bottom: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
-        .pass { color: var(--green); font-weight: bold; }
-        .fail { color: var(--red); font-weight: bold; }
-        .meta-line { color: #777; font-size: 0.9em; margin: 3px 0; }
-        .dashboard { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; }
-        .dashboard .card { text-align: center; }
-        .dashboard .value { font-size: 2em; font-weight: bold; }
-        .dashboard .label { font-size: 0.85em; color: #888; margin-top: 5px; }
-        .dashboard.green .card { border-top: 3px solid var(--green); }
-        .dashboard.red .card { border-top: 3px solid var(--red); }
-        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-        th { background: #f8f9fa; padding: 10px 12px; text-align: left; font-weight: 600; border-bottom: 2px solid #dee2e6; cursor: pointer; }
-        td { padding: 8px 12px; border-bottom: 1px solid var(--border); }
-        tr:hover { background: #f8f9fa; }
-        .chart-box { max-height: 300px; margin: 15px 0; }
-        @media print { body { background: #fff; } .card { box-shadow: none; border: 1px solid #ddd; } }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; background: var(--bg); color: var(--text); line-height: 1.6; }
+        .container { max-width: 1280px; margin: 0 auto; padding: 24px; }
+
+        /* 头部 */
+        .header { background: linear-gradient(135deg, #2c3e50 0%, #3498db 100%); color: #fff; border-radius: 12px; padding: 28px 32px; margin-bottom: 24px; }
+        .header h1 { font-size: 1.8em; margin-bottom: 6px; }
+        .header .subtitle { opacity: 0.85; font-size: 0.95em; }
+        .header .meta-line { opacity: 0.7; font-size: 0.85em; margin-top: 4px; }
+
+        /* 段落标题 */
+        .section-title { font-size: 1.25em; font-weight: 700; margin: 32px 0 16px; padding-left: 12px; border-left: 4px solid var(--blue); }
+
+        /* 卡片 */
+        .card { background: var(--card-bg); border-radius: 10px; padding: 24px; margin-bottom: 20px; box-shadow: 0 1px 4px rgba(0,0,0,0.06); }
+
+        /* 通过/失败颜色 */
+        .pass { color: var(--green); font-weight: 600; }
+        .fail { color: var(--red); font-weight: 600; }
+        .badge { display: inline-block; padding: 2px 10px; border-radius: 12px; font-size: 0.8em; font-weight: 600; }
+        .badge-pass { background: #d4efdf; color: var(--green); }
+        .badge-fail { background: #fadbd8; color: var(--red); }
+
+        /* 仪表盘 */
+        .dashboard { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; }
+        .dashboard .card { text-align: center; padding: 20px 16px; }
+        .dashboard .value { font-size: 2.2em; font-weight: 700; }
+        .dashboard .label { font-size: 0.85em; color: var(--text-secondary); margin-top: 4px; }
+        .dashboard .card.pass-card { border-top: 3px solid var(--green); }
+        .dashboard .card.fail-card { border-top: 3px solid var(--red); }
+        .dashboard .card.info-card { border-top: 3px solid var(--blue); }
+        .dashboard .card.warn-card { border-top: 3px solid var(--orange); }
+
+        /* 图表区域 */
+        .charts-row { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .chart-box { position: relative; width: 100%; }
+        .chart-box canvas { max-height: 320px; }
+        .chart-full { grid-column: 1 / -1; }
+
+        /* 表格 */
+        table { width: 100%; border-collapse: collapse; font-size: 0.92em; }
+        th { background: #f8f9fb; padding: 10px 14px; text-align: left; font-weight: 600; border-bottom: 2px solid var(--border); white-space: nowrap; }
+        td { padding: 9px 14px; border-bottom: 1px solid var(--border); }
+        tr:hover { background: #f8f9fb; }
+        .text-right { text-align: right; }
+        .text-center { text-align: center; }
+
+        /* 失败类型颜色 */
+        .ft-assert { color: var(--red); }
+        .ft-timeout { color: var(--orange); }
+        .ft-network { color: var(--purple); }
+        .ft-server { color: #e67e22; }
+
+        /* 响应式 */
+        @media (max-width: 768px) {
+            .charts-row { grid-template-columns: 1fr; }
+            .dashboard { grid-template-columns: repeat(2, 1fr); }
+            .container { padding: 12px; }
+        }
+        @media print {
+            body { background: #fff; }
+            .card { box-shadow: none; border: 1px solid #ddd; break-inside: avoid; }
+            .charts-row { grid-template-columns: 1fr 1fr; }
+        }
     </style>
 </head>
 <body>
 <div class="container">
-    <div class="card">
-        <h1>API Test Report{% if report.meta.plan_name != 'default' %} — {{ report.meta.plan_name }}{% endif %}</h1>
-        <p class="meta-line">Framework: {{ report.meta.framework_version }} | Plan: {{ report.meta.plan_file }}</p>
-        <p class="meta-line">{{ report.meta.start_time }} → {{ report.meta.end_time }} ({{ '%.1f'|format(report.meta.duration_sec) }}s)</p>
+    <!-- ══════════════════════ 报告头部 ══════════════════════ -->
+    <div class="header">
+        <h1>API 自动化测试报告{% if report.meta.plan_name != 'default' %} — {{ report.meta.plan_name }}{% endif %}</h1>
+        <div class="subtitle">框架版本: {{ report.meta.framework_version }} | 计划文件: {{ report.meta.plan_file }}</div>
+        <div class="meta-line">执行时间: {{ report.meta.start_time }} → {{ report.meta.end_time }} | 总耗时: {{ '%.1f'|format(report.meta.duration_sec) }}秒</div>
     </div>
 
-    <h2>Dashboard</h2>
-    <div class="dashboard {% if report.summary.conclusion == 'PASS' %}green{% else %}red{% endif %}">
-        <div class="card"><div class="value">{{ '%.1f'|format(report.summary.pass_rate) }}%</div><div class="label">Pass Rate</div></div>
-        <div class="card"><div class="value">{{ report.summary.success_users }}/{{ report.summary.total_users }}</div><div class="label">Users</div></div>
-        <div class="card"><div class="value">{{ report.summary.success_requests }}/{{ report.summary.total_requests }}</div><div class="label">Requests</div></div>
-        <div class="card"><div class="value">{{ report.summary.avg_response_ms }}ms</div><div class="label">Avg Response</div></div>
-        <div class="card"><div class="value">P90: {{ report.summary.p90_ms }}ms</div><div class="label">P99: {{ report.summary.p99_ms }}ms</div></div>
-        <div class="card"><div class="value">{{ report.summary.rps }}</div><div class="label">RPS</div></div>
+    <!-- ══════════════════════ 概览仪表盘 ══════════════════════ -->
+    <div class="section-title">概览仪表盘</div>
+    <div class="dashboard">
+        <div class="card {% if report.summary.conclusion == 'PASS' %}pass-card{% else %}fail-card{% endif %}">
+            <div class="value">{{ '%.1f'|format(report.summary.pass_rate) }}%</div>
+            <div class="label">通过率</div>
+        </div>
+        <div class="card info-card">
+            <div class="value">{{ report.summary.success_users }}/{{ report.summary.total_users }}</div>
+            <div class="label">成功用户 / 总用户</div>
+        </div>
+        <div class="card info-card">
+            <div class="value">{{ report.summary.success_requests }}/{{ report.summary.total_requests }}</div>
+            <div class="label">成功请求 / 总请求</div>
+        </div>
+        <div class="card info-card">
+            <div class="value">{{ report.summary.avg_response_ms }}ms</div>
+            <div class="label">平均响应时间</div>
+        </div>
+        <div class="card info-card">
+            <div class="value">{{ report.summary.p90_ms }}ms</div>
+            <div class="label">P90 响应时间</div>
+        </div>
+        <div class="card info-card">
+            <div class="value">{{ report.summary.p99_ms }}ms</div>
+            <div class="label">P99 响应时间</div>
+        </div>
+        <div class="card info-card">
+            <div class="value">{{ report.summary.rps }}</div>
+            <div class="label">每秒请求数 (RPS)</div>
+        </div>
+        <div class="card warn-card">
+            <div class="value">{{ report.summary.total_batches }}</div>
+            <div class="label">执行批次</div>
+        </div>
     </div>
 
-    <h2>Conclusion</h2>
-    <div class="card">
-        <h3 class="{% if report.summary.conclusion == 'PASS' %}pass{% else %}fail{% endif %}">
-            {{ report.summary.conclusion }} {% if report.summary.conclusion == 'PASS' %}✅{% else %}❌{% endif %}
-        </h3>
-        <p>{{ '%.1f'|format(report.summary.pass_rate) }}% {{ '≥' if report.summary.conclusion == 'PASS' else '<' }} {{ report.summary.threshold }}% → {{ report.summary.conclusion }}</p>
+    <!-- ══════════════════════ 测试结论 ══════════════════════ -->
+    <div class="section-title">测试结论</div>
+    <div class="card" style="border-left: 4px solid {% if report.summary.conclusion == 'PASS' %}var(--green){% else %}var(--red){% endif %};">
+        <h2 style="font-size: 1.4em; margin-bottom: 12px;">
+            {% if report.summary.conclusion == 'PASS' %}
+                ✅ 测试通过
+            {% else %}
+                ❌ 测试失败
+            {% endif %}
+        </h2>
+        <table style="max-width:680px;">
+            <tbody>
+            <tr>
+                <td style="width:140px;color:var(--text-secondary);">判定标准</td>
+                <td>用户通过率 {{ '%.1f'|format(report.summary.pass_rate) }}% {{ '≥' if report.summary.conclusion == 'PASS' else '<' }} 阈值 {{ report.summary.threshold }}%</td>
+            </tr>
+            <tr>
+                <td style="color:var(--text-secondary);">用户维度</td>
+                <td>{{ report.summary.total_users }} 个用户，<span class="pass">{{ report.summary.success_users }} 通过</span>{% if report.summary.failed_users > 0 %}，<span class="fail">{{ report.summary.failed_users }} 失败</span>{% endif %}</td>
+            </tr>
+            <tr>
+                <td style="color:var(--text-secondary);">请求维度</td>
+                <td>共 {{ report.summary.total_requests }} 次请求，<span class="pass">{{ report.summary.success_requests }} 成功</span>{% if report.summary.failed_requests > 0 %}，<span class="fail">{{ report.summary.failed_requests }} 失败</span>{% endif %}（请求成功率 {{ '%.1f'|format(report.summary.request_success_rate) }}%）</td>
+            </tr>
+            <tr>
+                <td style="color:var(--text-secondary);">性能表现</td>
+                <td>平均 {{ report.summary.avg_response_ms }}ms / P90 {{ report.summary.p90_ms }}ms / P99 {{ report.summary.p99_ms }}ms / RPS {{ report.summary.rps }}</td>
+            </tr>
+            <tr>
+                <td style="color:var(--text-secondary);">执行概况</td>
+                <td>{{ report.summary.total_batches }} 个批次，总耗时 {{ '%.1f'|format(report.meta.duration_sec) }}s{% if report.meta.interrupted %}（被中断）{% endif %}</td>
+            </tr>
+            {% if report.summary.failed_requests > 0 %}
+            <tr>
+                <td style="color:var(--text-secondary);">主要错误</td>
+                <td>
+                    {% if report.error_distribution.assertion_failures > 0 %}<span class="ft-assert">断言失败 {{ report.error_distribution.assertion_failures }}</span> &nbsp;{% endif %}
+                    {% if report.error_distribution.timeouts > 0 %}<span class="ft-timeout">超时 {{ report.error_distribution.timeouts }}</span> &nbsp;{% endif %}
+                    {% if report.error_distribution.network_errors > 0 %}<span class="ft-network">网络错误 {{ report.error_distribution.network_errors }}</span> &nbsp;{% endif %}
+                    {% if report.error_distribution.server_errors_5xx > 0 %}<span class="ft-server">5xx错误 {{ report.error_distribution.server_errors_5xx }}</span>{% endif %}
+                </td>
+            </tr>
+            {% endif %}
+            </tbody>
+        </table>
     </div>
 
-    <h2>Error Distribution</h2>
-    <div class="card">
-        <div class="chart-box"><canvas id="errorChart"></canvas></div>
+    <!-- ══════════════════════ 图表：错误分布 + 接口对比 ══════════════════════ -->
+    <div class="section-title">数据分析图表</div>
+    <div class="charts-row">
+        <!-- 错误分布饼图 -->
+        <div class="card">
+            <h3 style="margin-bottom: 12px;">错误分布</h3>
+            <div class="chart-box"><canvas id="errorPieChart"></canvas></div>
+        </div>
+        <!-- 用户状态饼图 -->
+        <div class="card">
+            <h3 style="margin-bottom: 12px;">用户执行状态</h3>
+            <div class="chart-box"><canvas id="userStatusChart"></canvas></div>
+        </div>
+        <!-- 接口响应时间柱状图 -->
+        <div class="card chart-full">
+            <h3 style="margin-bottom: 12px;">接口响应时间对比 (ms)</h3>
+            <div class="chart-box"><canvas id="ifaceBarChart"></canvas></div>
+        </div>
+        <!-- 接口成功率柱状图 -->
+        <div class="card chart-full">
+            <h3 style="margin-bottom: 12px;">接口成功率对比 (%)</h3>
+            <div class="chart-box"><canvas id="ifaceRateChart"></canvas></div>
+        </div>
     </div>
 
-    <h2>User Details</h2>
-    <div class="card">
-        <table id="userTable">
+    <!-- ══════════════════════ 接口统计详情 ══════════════════════ -->
+    <div class="section-title">接口统计详情</div>
+    <div class="card" style="overflow-x: auto;">
+        <table>
             <thead><tr>
-                <th>User</th><th>Batch</th><th>Status</th><th>Steps</th><th>Duration</th>
+                <th>接口名称</th><th>总请求</th><th>成功</th><th>失败</th><th>成功率</th>
+                <th>平均(ms)</th><th>最小(ms)</th><th>最大(ms)</th><th>P50</th><th>P90</th><th>P99</th><th>超时</th>
+            </tr></thead>
+            <tbody>
+            {% for s in report.interface_stats %}
+            <tr>
+                <td><strong>{{ s.interface }}</strong></td>
+                <td class="text-center">{{ s.total }}</td>
+                <td class="text-center">{{ s.success }}</td>
+                <td class="text-center">{{ s.failed }}</td>
+                <td class="text-center {% if s.success_rate >= 95 %}pass{% elif s.success_rate >= 80 %}fail{% else %}fail{% endif %}">{{ s.success_rate }}%</td>
+                <td class="text-right">{{ s.avg_ms }}</td>
+                <td class="text-right">{{ s.min_ms }}</td>
+                <td class="text-right">{{ s.max_ms }}</td>
+                <td class="text-right">{{ s.p50_ms }}</td>
+                <td class="text-right">{{ s.p90_ms }}</td>
+                <td class="text-right">{{ s.p99_ms }}</td>
+                <td class="text-center">{{ s.timeouts }}</td>
+            </tr>
+            {% endfor %}
+            {% if not report.interface_stats %}
+            <tr><td colspan="12" style="text-align:center;color:#999;">无接口统计数据</td></tr>
+            {% endif %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- ══════════════════════ 用户执行详情 ══════════════════════ -->
+    <div class="section-title">用户执行详情</div>
+    <div class="card" style="overflow-x: auto;">
+        <table>
+            <thead><tr>
+                <th>用户</th><th>批次</th><th>登录状态</th>
+                <th>执行结果</th><th>成功步骤</th><th>失败步骤</th><th>耗时(s)</th><th>平均步耗时(ms)</th>
             </tr></thead>
             <tbody>
             {% for u in report.users %}
             <tr>
-                <td>{{ u.username }}</td>
-                <td>{{ u.batch }}</td>
-                <td class="{% if u.status == 'pass' %}pass{% else %}fail{% endif %}">{{ u.status }}</td>
-                <td>{{ u.success_steps }}/{{ u.total_steps }}</td>
-                <td>{{ '%.1f'|format(u.duration_sec) }}s</td>
+                <td><strong>{{ u.username }}</strong></td>
+                <td class="text-center">{{ u.batch }}</td>
+                <td class="text-center">{% if u.login_status == 'success' %}<span class="badge badge-pass">已登录</span>{% elif u.login_status == 'failed' %}<span class="badge badge-fail">登录失败</span>{% else %}<span style="color:var(--text-secondary);">{{ u.login_status }}</span>{% endif %}</td>
+                <td class="text-center"><span class="badge {% if u.status == 'pass' %}badge-pass{% else %}badge-fail{% endif %}">{{ '通过' if u.status == 'pass' else '失败' }}</span></td>
+                <td class="text-center pass">{{ u.success_steps }}</td>
+                <td class="text-center fail">{{ u.failed_steps }}</td>
+                <td class="text-right">{{ '%.1f'|format(u.duration_sec) }}</td>
+                <td class="text-right">{{ u.avg_step_ms }}</td>
             </tr>
             {% endfor %}
             </tbody>
         </table>
     </div>
 
-    <h2>Interface Stats</h2>
-    <div class="card">
-        <table><thead><tr><th>Interface</th><th>Total</th><th>Success</th><th>Rate</th><th>Avg</th><th>P99</th></tr></thead>
-        <tbody>
-        {% for s in report.interface_stats %}
-        <tr><td>{{ s.interface }}</td><td>{{ s.total }}</td><td>{{ s.success }}</td><td>{{ s.success_rate }}%</td><td>{{ s.avg_ms }}ms</td><td>{{ s.p99_ms }}ms</td></tr>
-        {% endfor %}
-        </tbody></table>
+    <!-- ══════════════════════ 失败详情 ══════════════════════ -->
+    <div class="section-title">失败详情</div>
+    <div class="card" style="overflow-x: auto;">
+        <table>
+            <thead><tr>
+                <th>用户</th><th>步骤</th><th>接口</th><th>失败类型</th><th>请求摘要</th><th>响应摘要</th><th>自动重登</th>
+            </tr></thead>
+            <tbody>
+            {% for f in report.failures %}
+            {% set fclass = 'ft-assert' if f.type == 'assertion_failure' else 'ft-timeout' if f.type == 'timeout' else 'ft-network' if f.type == 'network_error' else 'ft-server' if f.type == 'server_error' else '' %}
+            <tr>
+                <td>{{ f.user }}</td>
+                <td>{{ f.step_id }}</td>
+                <td>{{ f.interface }}</td>
+                <td class="{{ fclass }}"><strong>{{ f.type }}</strong></td>
+                <td style="font-size:0.85em;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="{{ f.request_summary }}">{{ f.request_summary }}</td>
+                <td style="font-size:0.85em;max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="{{ f.response_summary }}">{{ f.response_summary }}</td>
+                <td class="text-center">{{ '是' if f.auto_relogin_triggered else '—' }}</td>
+            </tr>
+            {% endfor %}
+            {% if not report.failures %}
+            <tr><td colspan="7" style="text-align:center;color:var(--green);padding:16px;">🎉 所有请求均通过，无失败记录</td></tr>
+            {% endif %}
+            </tbody>
+        </table>
     </div>
 
-    <h2>Failures</h2>
+    <!-- ══════════════════════ 环境信息 ══════════════════════ -->
+    <div class="section-title">运行环境</div>
     <div class="card">
-        <table><thead><tr><th>User</th><th>Step</th><th>Interface</th><th>Type</th><th>Summary</th></tr></thead>
-        <tbody>
-        {% for f in report.failures %}
-        <tr><td>{{ f.user }}</td><td>{{ f.step_id }}</td><td>{{ f.interface }}</td><td>{{ f.type }}</td><td>{{ f.response_summary }}</td></tr>
-        {% endfor %}
-        {% if not report.failures %}
-        <tr><td colspan="5" style="text-align:center;color:#888;">No failures</td></tr>
-        {% endif %}
-        </tbody></table>
+        <table>
+            <thead><tr><th>项目</th><th>值</th></tr></thead>
+            <tbody>
+            <tr><td>主机名</td><td>{{ report.environment.hostname }}</td></tr>
+            <tr><td>Python 版本</td><td>{{ report.environment.python }}</td></tr>
+            <tr><td>操作系统</td><td>{{ report.environment.os }}</td></tr>
+            {% for dep, ver in report.environment.dependencies.items() %}
+            <tr><td>{{ dep }}</td><td>{{ ver }}</td></tr>
+            {% endfor %}
+            {% if report.account_stats %}
+            <tr><td>账号总数</td><td>{{ report.account_stats.total }}</td></tr>
+            <tr><td>使用批次</td><td>{{ report.account_stats.batches }}</td></tr>
+            {% endif %}
+            </tbody>
+        </table>
     </div>
 
-    <h2>Environment</h2>
-    <div class="card">
-        <table><thead><tr><th>Item</th><th>Value</th></tr></thead>
-        <tbody>
-        <tr><td>Hostname</td><td>{{ report.environment.hostname }}</td></tr>
-        <tr><td>Python</td><td>{{ report.environment.python }}</td></tr>
-        <tr><td>OS</td><td>{{ report.environment.os }}</td></tr>
-        {% for dep, ver in report.environment.dependencies.items() %}
-        <tr><td>{{ dep }}</td><td>{{ ver }}</td></tr>
-        {% endfor %}
-        </tbody></table>
+    <!-- ══════════════════════ 页脚 ══════════════════════ -->
+    <div style="text-align:center;color:var(--text-secondary);font-size:0.85em;padding:20px 0;">
+        由 API AutoTest Framework {{ report.meta.framework_version }} 生成 | {{ report.meta.end_time }}
     </div>
 </div>
 
 <script>
-const errCtx = document.getElementById('errorChart').getContext('2d');
-new Chart(errCtx, {
-    type: 'pie',
-    data: {
-        labels: ['Assertions', 'Timeouts', 'Network', '5xx'],
-        datasets: [{
-            data: [{{ report.error_distribution.assertion_failures }}, {{ report.error_distribution.timeouts }}, {{ report.error_distribution.network_errors }}, {{ report.error_distribution.server_errors_5xx }}],
-            backgroundColor: ['#e74c3c', '#f39c12', '#9b59b6', '#e67e22']
-        }]
-    }
-});
+// ═══════════════════════════ Chart.js 图表 ═══════════════════════════
+Chart.defaults.font.family = "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif";
+Chart.defaults.font.size = 13;
+
+// ── 错误分布饼图 ──
+(function() {
+    const ed = {{ report.error_distribution | tojson }};
+    const total = ed.assertion_failures + ed.timeouts + ed.network_errors + ed.server_errors_5xx;
+    new Chart(document.getElementById('errorPieChart'), {
+        type: 'doughnut',
+        data: {
+            labels: ['断言失败', '超时', '网络错误', '5xx服务端错误'],
+            datasets: [{
+                data: [ed.assertion_failures, ed.timeouts, ed.network_errors, ed.server_errors_5xx],
+                backgroundColor: ['#e74c3c', '#f39c12', '#9b59b6', '#e67e22'],
+                borderWidth: 2,
+                borderColor: '#fff'
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: true,
+            plugins: {
+                legend: { position: 'bottom' },
+                title: { display: total === 0, text: '无错误记录', color: '#27ae60', font: { size: 18 } }
+            }
+        }
+    });
+})();
+
+// ── 用户执行状态饼图 ──
+(function() {
+    const total = {{ report.summary.total_users }};
+    const success = {{ report.summary.success_users }};
+    const failed = total - success;
+    new Chart(document.getElementById('userStatusChart'), {
+        type: 'doughnut',
+        data: {
+            labels: ['通过', '失败'],
+            datasets: [{
+                data: [success, failed],
+                backgroundColor: ['#27ae60', '#e74c3c'],
+                borderWidth: 2,
+                borderColor: '#fff'
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: true,
+            plugins: { legend: { position: 'bottom' } }
+        }
+    });
+})();
+
+// ── 接口响应时间柱状图 ──
+(function() {
+    const stats = {{ report.interface_stats | tojson }};
+    if (!stats || stats.length === 0) return;
+    const labels = stats.map(s => s.interface);
+    new Chart(document.getElementById('ifaceBarChart'), {
+        type: 'bar',
+        data: {
+            labels: labels,
+            datasets: [
+                { label: '平均', data: stats.map(s => s.avg_ms), backgroundColor: '#3498db', borderRadius: 4 },
+                { label: 'P90', data: stats.map(s => s.p90_ms), backgroundColor: '#f39c12', borderRadius: 4 },
+                { label: 'P99', data: stats.map(s => s.p99_ms), backgroundColor: '#e74c3c', borderRadius: 4 }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: true,
+            plugins: { legend: { position: 'bottom' } },
+            scales: {
+                y: { beginAtZero: true, title: { display: true, text: '响应时间 (ms)' } }
+            }
+        }
+    });
+})();
+
+// ── 接口成功率柱状图 ──
+(function() {
+    const stats = {{ report.interface_stats | tojson }};
+    if (!stats || stats.length === 0) return;
+    const labels = stats.map(s => s.interface);
+    const rates = stats.map(s => s.success_rate);
+    const bgColors = rates.map(r => r >= 95 ? '#27ae60' : r >= 80 ? '#f39c12' : '#e74c3c');
+    new Chart(document.getElementById('ifaceRateChart'), {
+        type: 'bar',
+        data: {
+            labels: labels,
+            datasets: [{
+                label: '成功率 (%)',
+                data: rates,
+                backgroundColor: bgColors,
+                borderRadius: 4
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: true,
+            plugins: {
+                legend: { display: false },
+                tooltip: { callbacks: { label: ctx => ctx.raw + '%' } }
+            },
+            scales: {
+                y: { min: 0, max: 100, title: { display: true, text: '成功率 (%)' } }
+            }
+        }
+    });
+})();
 </script>
+
+<!-- 嵌入完整报告数据（供后续 JS 交互使用） -->
 <script id="report-data" type="application/json">{{ data_json | safe }}</script>
 </body>
 </html>
